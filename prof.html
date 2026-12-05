@@ -276,6 +276,7 @@ table.sans-clic tbody tr:hover td { background: none; }
       <button class="onglet" role="tab" data-vue="fiche" aria-selected="false">Fiche élève</button>
       <button class="onglet" role="tab" data-vue="evaluation" aria-selected="false">Évaluation</button>
       <button class="onglet" role="tab" data-vue="acces" aria-selected="false">Accès élèves</button>
+      <button class="onglet" role="tab" data-vue="minis" aria-selected="false">Éval chapitre</button>
     </nav>
   </header>
   <div class="bandeau-demo" id="bandeau-demo" hidden>Données fictives : le site n'est pas encore relié à la Google Sheet. Ce tableau montre à quoi ressembleront vos statistiques.</div>
@@ -431,6 +432,15 @@ table.sans-clic tbody tr:hover td { background: none; }
       </div>
     </section>
 
+    <!-- Éval chapitre : mini-tests de fin de chapitre -->
+    <section class="vue" id="vue-minis" hidden>
+      <div class="panneau">
+        <h2>Mini-tests de chapitre</h2>
+        <p class="sous">Cinq mini-tests de 10 minutes (chapitres 4 à 8), notés sur 10. Pour vous faire une idée, choisissez un mini-test et une version : vous voyez les questions comme l'élève, vous pouvez écrire et vérifier du code, afficher les solutions et corriger la copie. Rien n'est enregistré. Le déblocage élève par élève et les notes arrivent après la validation des sujets.</p>
+        <div id="ap-zone"></div>
+      </div>
+    </section>
+
     <!-- Accès élèves -->
     <section class="vue" id="vue-acces" hidden>
       <div class="panneau">
@@ -499,7 +509,9 @@ table.sans-clic tbody tr:hover td { background: none; }
 <script src="ms.js?v=20261102b"></script>
 <script src="exercices.js?v=20261102c"></script>
 <script src="defis.js?v=20261106a"></script>
-<script src="evaluations.js?v=20261115a"></script>
+<script src="evaluations.js?v=20261205a"></script>
+<script src="verif.js?v=20261014d"></script>
+<script src="apercu-mini.js?v=20261205a"></script>
 <script>window.PARCOURS_PYTHON = window.PARCOURS;</script>
 <script src="algorigrammes.js?v=20261014d"></script>
 <script src="schema.js?v=20261014d"></script>
@@ -1133,7 +1145,8 @@ async function chargerCodes() {
 
 /* ---------------- Évaluation ---------------- */
 const NOMS_INCIDENTS = { onglet: "Changement d'onglet ou de fenêtre", fenetre: "Sortie de la fenêtre", plein_ecran: "Sortie du plein écran", reprise: "Page rechargée ou rouverte" };
-const LISTE_EVALS = window.EVALUATIONS || [];
+const LISTE_EVALS = (window.EVALUATIONS || []).filter(e => !e.mini);   // les mini-tests ont leur propre onglet
+const LISTE_MINIS = (window.EVALUATIONS || []).filter(e => e.mini);
 let EVAL_CHOISIE = null;
 let EVAL_ELEVE = null;
 
@@ -1870,11 +1883,21 @@ function dessinerAccesFinis() {
   });
 }
 
+/* ---------------- Éval chapitre : aperçu des mini-tests ---------------- */
+let APERCU_MINIS = null;
+function montrerMinis() {
+  if (APERCU_MINIS) return;
+  if (DEMO) { $("ap-zone").textContent = "L'aperçu des mini-tests n'est pas disponible en démonstration : il faut être connecté au script Google."; return; }
+  if (!LISTE_MINIS.length || !window.ApercuMini) { $("ap-zone").textContent = "Aucun mini-test n'est installé sur le site."; return; }
+  APERCU_MINIS = ApercuMini.monter($("ap-zone"), { liste: LISTE_MINIS, questions: questionsEval });
+}
+
 /* ---------------- Onglets ---------------- */
 function montrerVue(v) {
   document.querySelectorAll(".onglet").forEach(o => { o.setAttribute("aria-selected", String(o.dataset.vue === v)); if (o.dataset.vue === v) o.scrollIntoView({ block: "nearest", inline: "nearest" }); });
-  ["ensemble", "eleves", "exercices", "fiche", "evaluation", "acces"].forEach(x => $("vue-" + x).hidden = x !== v);
+  ["ensemble", "eleves", "exercices", "fiche", "evaluation", "acces", "minis"].forEach(x => $("vue-" + x).hidden = x !== v);
   if (v === "acces" || v === "fiche") chargerEtatProf();
+  if (v === "minis") montrerMinis();
   Object.values(graphes).forEach(g => g.resize());
 }
 document.querySelectorAll(".onglet").forEach(o => o.addEventListener("click", () => montrerVue(o.dataset.vue)));
