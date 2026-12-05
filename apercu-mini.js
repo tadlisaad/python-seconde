@@ -190,6 +190,7 @@
       const sortie = el("pre", { className: "ap-sortie", hidden: "" });
       const bExec = el("button", { type: "button", className: "bouton", texte: "Exécuter" });
       const bVerif = el("button", { type: "button", className: "bouton plein", texte: "Vérifier avec les tests" });
+      if (!q.verif) bVerif.hidden = true;   // la vérification n'existe que pour les questions où l'on écrit un programme entier
       const bDepart = el("button", { type: "button", className: "bouton", texte: "Remettre le départ" });
       corps.append(code, entree, el("div", { className: "ap-actions" }, bExec, bVerif, bDepart), sortie);
       lireReponse = () => code.value;
@@ -231,11 +232,8 @@
     }
     function marquer(r) { racine.classList.toggle("juste", r.points === r.max); racine.classList.toggle("faux", r.points < r.max); pts.textContent = `${String(r.points).replace(".", ",")} / ${r.max} points`; }
     const bSol = el("button", { type: "button", className: "bouton", texte: "Voir la solution" });
-    const bCorr = el("button", { type: "button", className: "bouton", texte: "Vérifier" });
-    if (v.type === "code") bCorr.hidden = true;
-    bCorr.addEventListener("click", async () => { const r = await corrigerCarte(); marquer(r); });
     corps.append(retour);
-    corps.append(el("div", { className: "ap-actions" }, bCorr, bSol));
+    corps.append(el("div", { className: "ap-actions" }, bSol));
     corps.append(solution);
     const expl = v.explication ? el("div", {}) : null;
     if (expl) expl.innerHTML = v.explication;
