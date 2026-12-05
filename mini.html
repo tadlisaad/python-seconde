@@ -1,0 +1,1043 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="favicon-efi.png">
+<meta name="theme-color" content="#1C6BB3">
+<title>Mini-test de chapitre</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,400;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<style>
+/* Mise en page : écran de connexion, consignes, puis épreuve plein écran (questions à gauche, question à droite). */
+:root {
+  --fond: #f0f5fa; --papier: #ffffff; --encre: #16202c; --doux: #596779; --trait: #d3dae3;
+  --accent: #1C6BB3; --rouge: #C5040F; --accent-fort: #103D66; --surligne: #f2c230; --surligne-doux: #fbf0c8;
+  --ok: #1d8049; --ok-doux: #dcf1e4; --ko: #b93d2a; --ko-doux: #f8e1dc; --code-fond: #f7f9fb;
+  --f-titre: "Open Sans", "Segoe UI", system-ui, sans-serif;
+  --f-texte: "Open Sans", "Segoe UI", system-ui, sans-serif;
+  --f-code: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--fond); color: var(--encre); font: 16px/1.55 var(--f-texte); }
+button, input, textarea { font: inherit; color: inherit; }
+code, pre { font-family: var(--f-code); font-size: .92em; }
+:focus-visible { outline: 3px solid var(--surligne); outline-offset: 2px; }
+h1, h2 { font-family: var(--f-titre); line-height: 1.15; margin: 0; text-wrap: balance; }
+.bouton { border: 1.5px solid var(--trait); background: var(--papier); border-radius: 8px; padding: .55rem 1rem; cursor: pointer; font-weight: 700; }
+.bouton:hover:not(:disabled) { border-color: var(--accent); }
+.bouton:disabled { opacity: .5; cursor: progress; }
+.bouton.plein { background: var(--accent); border-color: var(--accent); color: #fff; }
+.bouton.plein:hover:not(:disabled) { background: var(--accent-fort); }
+.bouton.danger { background: var(--ko); border-color: var(--ko); color: #fff; }
+
+.centre { min-height: 100%; display: grid; place-items: center; padding: 2rem 16px; }
+.carte { width: min(560px, 100%); background: var(--papier); border: 1px solid var(--trait); border-radius: 16px; padding: 2rem 1.75rem; display: grid; gap: 1rem; }
+.carte h1 { font-size: 1.9rem; font-weight: 800; }
+.carte p { margin: 0; }
+.doux { color: var(--doux); }
+.surtitre { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); font-weight: 700; margin: 0; }
+.champ { display: grid; gap: .3rem; }
+.champ label { font-weight: 700; font-size: .95rem; }
+.champ input { border: 1.5px solid var(--trait); border-radius: 8px; padding: .65rem .8rem; background: var(--fond); font-family: var(--f-code); }
+.erreur { color: var(--ko); background: var(--ko-doux); border-radius: 8px; padding: .6rem .8rem; }
+.regles { margin: 0; padding-left: 1.2rem; display: grid; gap: .35rem; }
+.regles strong { color: var(--ko); }
+.fiche { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; background: var(--fond); border-radius: 10px; padding: .8rem 1rem; }
+.fiche dt { color: var(--doux); }
+.fiche dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Épreuve */
+#epreuve { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+.barre { display: flex; align-items: center; gap: 1rem; padding: .6rem 16px; background: var(--encre); color: #fff; flex-wrap: wrap; }
+.barre .titre { font-family: var(--f-titre); font-weight: 600; flex: 1; min-width: 0; }
+.barre .titre small { font-family: var(--f-texte); font-weight: 400; opacity: .7; margin-left: .5rem; }
+.chrono { font-family: var(--f-code); font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; padding: .15rem .7rem; border-radius: 6px; background: rgba(255,255,255,.12); }
+.chrono.bientot { background: var(--surligne); color: var(--encre); }
+.sauve { font-size: .85rem; opacity: .8; }
+.corps { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 0; }
+#liste { background: var(--papier); border-right: 1px solid var(--trait); padding: 1rem .75rem; display: grid; gap: .4rem; align-content: start; overflow-y: auto; }
+.q-bouton { display: flex; justify-content: space-between; gap: .5rem; text-align: left; border: 1.5px solid var(--trait); background: var(--fond); border-radius: 8px; padding: .5rem .7rem; cursor: pointer; }
+.q-bouton small { color: var(--doux); font-variant-numeric: tabular-nums; }
+.q-bouton.repondu { border-color: var(--accent); }
+.q-bouton.repondu::after { content: "✓"; color: var(--accent); font-weight: 800; }
+.q-bouton.actif { background: var(--accent); border-color: var(--accent); color: #fff; }
+.q-bouton.actif small, .q-bouton.actif::after { color: #fff; }
+#liste .bouton { margin-top: 1rem; }
+#question { overflow-y: auto; padding: 1.5rem 16px 4rem; }
+.q-contenu { max-width: 860px; margin-inline: auto; display: grid; gap: 1rem; }
+.q-contenu h1 { font-size: 1.6rem; font-weight: 800; }
+.q-contenu h1 small { font-family: var(--f-texte); font-weight: 400; font-size: .55em; color: var(--doux); margin-left: .4rem; }
+.enonce { max-width: 72ch; font-size: 1.05rem; }
+.enonce p { margin: .4rem 0; }
+.enonce pre, pre.programme { background: var(--code-fond); border: 1px solid var(--trait); border-radius: 8px; padding: .7rem .9rem; overflow-x: auto; margin: .5rem 0; }
+.enonce pre.sortie { border-style: dashed; color: var(--doux); }
+pre.programme { font-size: 1rem; line-height: 1.6; }
+:not(pre) > code { background: var(--surligne-doux); padding: .05em .3em; border-radius: 4px; }
+.qcm { display: grid; gap: .5rem; }
+.schema-zone { background: var(--papier); border: 1px solid var(--trait); border-radius: 10px; padding: .8rem; overflow-x: auto; display: flex; justify-content: center; }
+.cor-schema { grid-column: 1 / -1; }
+.schema { max-width: 100%; height: auto; }
+.schema text { font: 14px var(--f-texte); dominant-baseline: central; text-anchor: middle; fill: var(--encre); }
+.schema .sch-etiquette { font-size: 12px; font-weight: 700; fill: var(--doux); dominant-baseline: auto; }
+.sch-debut, .sch-fin { fill: #dcebf7; stroke: #1C6BB3; stroke-width: 1.5; }
+.sch-action { fill: var(--papier); stroke: var(--encre); stroke-width: 1.5; }
+.sch-es { fill: var(--surligne-doux); stroke: #a86a00; stroke-width: 1.5; }
+.sch-si { fill: #e8eef9; stroke: var(--accent); stroke-width: 1.5; }
+.sch-fleche, .sch-trait { fill: none; stroke: var(--doux); stroke-width: 1.5; }
+.sch-pointe { fill: var(--doux); }
+.choix { display: flex; align-items: center; gap: .7rem; padding: .7rem .9rem; border: 1.5px solid var(--trait); border-radius: 10px; background: var(--papier); cursor: pointer; }
+.choix:hover { border-color: var(--accent); }
+.choix.coche { border-color: var(--accent); background: #e8eef9; }
+.choix input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+.choix code { background: none; padding: 0; font-size: 1rem; }
+.reponse-texte { display: grid; gap: .3rem; }
+.reponse-texte label { font-weight: 700; }
+.reponse-texte textarea { font-family: var(--f-code); border: 1.5px solid var(--trait); border-radius: 8px; padding: .6rem .8rem; min-height: 7rem; resize: vertical; background: var(--papier); }
+.editeur { border: 1.5px solid var(--trait); border-radius: 10px; overflow: hidden; }
+.editeur:focus-within { border-color: var(--accent); }
+.CodeMirror { height: auto; min-height: 200px; font-family: var(--f-code); font-size: 15px; line-height: 1.6; background: var(--code-fond); }
+.CodeMirror-scroll { min-height: 200px; }
+.CodeMirror :focus-visible { outline: none; }
+.CodeMirror-gutters { background: var(--code-fond); border-right: 1px solid var(--trait); }
+.cm-s-default .cm-keyword { color: var(--accent); font-weight: 600; }
+.cm-s-default .cm-string { color: #a4561c; }
+.cm-s-default .cm-number { color: #1d6fb8; }
+.cm-s-default .cm-comment { color: var(--doux); font-style: italic; }
+.actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.actions .espace { flex: 1; }
+.console { background: var(--papier); border: 1px solid var(--trait); border-radius: 10px; }
+.console-tete { padding: .4rem .9rem; border-bottom: 1px solid var(--trait); font-size: .85rem; color: var(--doux); }
+.console pre { margin: 0; padding: .7rem .9rem; min-height: 2.5rem; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow-y: auto; }
+.message { margin: 0 .9rem .8rem; padding: .6rem .8rem; border-radius: 8px; background: var(--ko-doux); }
+.chargement { display: inline-flex; gap: .5rem; align-items: center; color: var(--doux); font-size: .9rem; }
+.chargement::before { content: ""; width: 14px; height: 14px; border: 2px solid var(--trait); border-top-color: var(--accent); border-radius: 50%; animation: tourne .8s linear infinite; }
+@keyframes tourne { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .chargement::before { animation: none; } }
+
+/* Verrou et fenêtres */
+.voile { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(22, 32, 44, .82); }
+#verrou { background: var(--ko); }
+#verrou .carte { border: 0; }
+#verrou h1 { color: var(--ko); }
+.grand { font-size: 1.1rem; }
+#ecran-fin { min-height: 100%; padding: 2rem 16px 4rem; }
+.fin { max-width: 860px; margin-inline: auto; display: grid; gap: 1rem; }
+.fin-tete { width: 100%; text-align: center; justify-items: center; }
+.note { font-family: var(--f-titre); font-size: 4rem; font-weight: 800; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.note small { font-size: .4em; color: var(--doux); font-weight: 600; }
+.correction { display: grid; gap: .9rem; }
+.cor { background: var(--papier); border: 1px solid var(--trait); border-radius: 12px; overflow: hidden; }
+.cor header { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 1rem; border-left: 6px solid var(--doux); }
+.cor.plein header { border-left-color: var(--ok); background: var(--ok-doux); }
+.cor.zero header { border-left-color: var(--ko); background: var(--ko-doux); }
+.cor.partiel header { border-left-color: var(--surligne); background: var(--surligne-doux); }
+.cor .pts { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cor-corps { padding: .8rem 1rem 1rem; display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
+.cor-bloc { min-width: 0; }
+.cor-bloc span { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--doux); font-weight: 700; }
+.cor-bloc pre { margin: .2rem 0 0; background: var(--code-fond); border: 1px solid var(--trait); border-radius: 8px; padding: .5rem .7rem; white-space: pre; overflow-x: auto; }
+.cor-bloc.bon pre { border-color: var(--ok); background: var(--ok-doux); }
+.cor-bloc.prog { grid-column: 1 / -1; }
+.cor-info { grid-column: 1 / -1; margin: 0; color: var(--doux); }
+@media (max-width: 760px) {
+  #epreuve { height: auto; min-height: 100%; }
+  .corps { grid-template-columns: minmax(0, 1fr); }
+  #liste { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--trait); padding: .6rem 16px; }
+  #liste .bouton { margin-top: 0; }
+}
+/* Mini-tests : cours dans un panneau, entrée clavier, résultat de la vérification */
+.barre .bouton.cours { padding: .25rem .8rem; background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.35); color: #fff; }
+.barre .bouton.cours:hover:not(:disabled) { background: rgba(255,255,255,.22); border-color: #fff; }
+#cours-panneau { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; width: min(560px, 100%); background: var(--papier); border-left: 1px solid var(--trait); box-shadow: -8px 0 24px rgba(22,32,44,.18); display: grid; grid-template-rows: auto auto 1fr; }
+#cours-panneau header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 1rem; border-bottom: 1px solid var(--trait); border-top: 4px solid var(--rouge); }
+#cours-panneau header strong { font-family: var(--f-titre); }
+#cours-onglets { display: flex; gap: .4rem; flex-wrap: wrap; padding: .6rem 1rem; border-bottom: 1px solid var(--trait); background: var(--fond); }
+#cours-onglets button { border: 1.5px solid var(--trait); background: var(--papier); border-radius: 999px; padding: .2rem .8rem; cursor: pointer; font-weight: 600; font-size: .9rem; }
+#cours-onglets button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+#cours-texte { overflow-y: auto; padding: 1rem 1.2rem 3rem; }
+#cours-texte h2 { font-size: 1.3rem; margin-bottom: .2rem; }
+#cours-texte .notion { color: var(--doux); font-size: .85rem; margin: 0 0 .6rem; }
+#cours-texte pre { background: var(--code-fond); border: 1px solid var(--trait); border-radius: 8px; padding: .6rem .8rem; overflow-x: auto; }
+#cours-texte table { border-collapse: collapse; }
+#cours-texte th, #cours-texte td { border: 1px solid var(--trait); padding: .2rem .5rem; }
+.entree-clavier { display: grid; gap: .25rem; }
+.entree-clavier label { font-size: .85rem; font-weight: 700; color: var(--doux); }
+.entree-clavier textarea { font-family: var(--f-code); border: 1.5px solid var(--trait); border-radius: 8px; padding: .4rem .6rem; background: var(--papier); resize: vertical; min-height: 2.6rem; }
+.verif-zone { border: 1.5px solid var(--accent); border-radius: 10px; background: #e8eef9; padding: .7rem .9rem; display: grid; gap: .5rem; }
+.verif-zone p { margin: 0; }
+.verif-zone .ligne { display: grid; gap: .1rem; border-left: 4px solid var(--trait); padding: .2rem .6rem; background: var(--papier); border-radius: 0 6px 6px 0; }
+.verif-zone .ligne.ok { border-color: var(--ok); }
+.verif-zone .ligne.ko { border-color: var(--ko); }
+.verif-zone code, .verif-zone :not(pre) > code { white-space: pre-wrap; background: none; padding: 0; }
+.choix-mini { display: grid; gap: .6rem; }
+.choix-mini .rangee { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border: 1.5px solid var(--trait); border-radius: 10px; padding: .7rem .9rem; background: var(--fond); }
+.choix-mini .rangee.ouvert { background: var(--surligne-doux); border-color: var(--surligne); }
+.choix-mini .rangee.rendu { background: var(--ok-doux); border-color: var(--ok); }
+.choix-mini .rangee small { display: block; color: var(--doux); }
+/* Charte EFI Casablanca : bleu #1C6BB3, bleu foncé #103D66, rouge #C5040F, police Open Sans. */
+.logo-efi { display: block; height: 38px; width: auto; }
+.logo-grand { height: 64px; margin-bottom: .6rem; }
+.barre { border-top: 4px solid var(--rouge); }
+</style>
+</head>
+<body>
+
+<!-- Connexion -->
+<section id="ecran-connexion" class="centre">
+  <form class="carte" id="form-connexion" autocomplete="off">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="logo-efi-complet-blanc.webp"><img class="logo-efi logo-grand" src="logo-efi-complet.webp" alt="EFI Casablanca" width="202" height="64"></picture>
+    <p class="surtitre" id="etablissement"></p>
+    <h1>Mini-test de chapitre</h1>
+    <p class="doux">Connecte-toi avec ton identifiant et ton code habituels.</p>
+    <div class="erreur" id="demo" hidden>Cette page fonctionne seulement quand le site est relié à la Google Sheet (adresse du script dans config.js).</div>
+    <button class="bouton plein" type="button" id="b-microsoft" hidden>Se connecter avec Microsoft</button>
+    <p class="doux" id="ou-ms" hidden style="margin:0;text-align:center">ou avec l'identifiant et le code</p>
+    <div class="champ" id="champ-id"><label for="c-id">Identifiant</label><input id="c-id" required autocapitalize="none" spellcheck="false"></div>
+    <div class="champ" id="champ-code"><label for="c-code">Code à 4 chiffres</label><input id="c-code" required inputmode="numeric" maxlength="8"></div>
+    <div class="erreur" id="erreur-connexion" hidden></div>
+    <button class="bouton plein" id="b-connexion" type="submit">Se connecter</button>
+  </form>
+</section>
+
+<!-- Pas d'évaluation ouverte / déjà rendue -->
+<section id="ecran-info" class="centre" hidden>
+  <div class="carte">
+    <h1 id="info-titre"></h1>
+    <p id="info-texte"></p>
+    <div class="choix-mini" id="choix-mini" hidden></div>
+    <button class="bouton" id="b-reessayer" type="button">Réessayer</button>
+    <button class="bouton" id="b-liste" type="button" hidden>Voir tous les mini-tests</button>
+    <a class="bouton" href="index.html" style="text-align:center;text-decoration:none">Retour à l'accueil</a>
+  </div>
+</section>
+
+<!-- Consignes -->
+<section id="ecran-consignes" class="centre" hidden>
+  <div class="carte">
+    <p class="surtitre" id="cs-surtitre">Mini-test de chapitre</p>
+    <h1 id="cs-titre"></h1>
+    <dl class="fiche">
+      <dt>Élève</dt><dd id="cs-eleve"></dd>
+      <dt>Durée</dt><dd id="cs-duree"></dd>
+      <dt>Questions</dt><dd id="cs-questions"></dd>
+    </dl>
+    <ul class="regles" id="cs-regles">
+      <li>Le mini-test s'affiche <strong>en plein écran</strong>. Il dure <strong>10 minutes</strong>.</li>
+      <li>Si tu quittes la page (autre onglet, autre fenêtre, touche <kbd>Échap</kbd>, rechargement), ton mini-test est <strong>bloqué</strong> et ton professeur est prévenu.</li>
+      <li>Le copier-coller est désactivé.</li>
+      <li>Tu peux <strong>ouvrir le cours</strong> (bouton « Cours » en haut) : celui du chapitre et ceux d'avant.</li>
+      <li>Tu peux <strong>exécuter</strong> ton code autant que tu veux.</li>
+      <li>Dans la dernière question, tu peux <strong>vérifier ton programme une seule fois</strong> avec les tests, avant de rendre.</li>
+      <li>À la fin, tu vois ta note sur 10 et la correction de chaque question.</li>
+    </ul>
+    <p class="chargement" id="cs-python">Préparation de Python…</p>
+    <div class="erreur" id="cs-erreur" hidden></div>
+    <button class="bouton plein grand" id="b-commencer" type="button" disabled>Commencer le mini-test</button>
+  </div>
+</section>
+
+<!-- Épreuve -->
+<div id="epreuve" hidden>
+  <header class="barre">
+    <div class="titre" id="ep-titre"></div>
+    <span class="sauve" id="ep-sauve"></span>
+    <button class="bouton cours" id="b-cours" type="button">📖 Cours</button>
+    <span class="chrono" id="ep-chrono">30:00</span>
+  </header>
+  <div class="corps">
+    <nav id="liste" aria-label="Questions"></nav>
+    <main id="question">
+      <div class="q-contenu">
+        <div>
+          <p class="surtitre" id="q-num"></p>
+          <h1 id="q-titre"></h1>
+        </div>
+        <div class="enonce" id="q-enonce"></div>
+        <div class="schema-zone" id="q-schema" hidden></div>
+        <pre class="programme" id="q-programme" hidden></pre>
+        <div class="qcm" id="q-qcm" role="radiogroup" aria-label="Choisis une réponse" hidden></div>
+        <div class="reponse-texte" id="q-texte" hidden>
+          <label for="q-reponse">Ta réponse (une ligne par ligne affichée)</label>
+          <textarea id="q-reponse" spellcheck="false" autocomplete="off"></textarea>
+        </div>
+        <div id="q-code" hidden>
+          <div class="editeur"><textarea id="code"></textarea></div>
+        </div>
+        <div class="entree-clavier" id="q-entree" hidden>
+          <label for="entree">Entrée clavier (si ton programme utilise input : une valeur par ligne)</label>
+          <textarea id="entree" rows="2" spellcheck="false" autocomplete="off"></textarea>
+        </div>
+        <div class="actions">
+          <button class="bouton" id="b-executer" type="button" hidden>Exécuter</button>
+          <button class="bouton" id="b-depart" type="button" hidden>Revenir au code de départ</button>
+          <button class="bouton plein" id="b-verifier" type="button" hidden>Vérifier mon programme (une seule fois)</button>
+          <span class="espace"></span>
+          <button class="bouton" id="b-prec" type="button">← Précédente</button>
+          <button class="bouton plein" id="b-suiv" type="button">Suivante →</button>
+        </div>
+        <div class="verif-zone" id="verif-zone" hidden></div>
+        <div class="console" id="console" hidden>
+          <div class="console-tete">Ce que ton programme affiche</div>
+          <pre id="sortie"></pre>
+          <div class="message" id="message" hidden></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Cours (pendant le mini-test) -->
+<aside id="cours-panneau" aria-label="Cours" hidden>
+  <header><strong>Cours</strong><button class="bouton" id="b-cours-fermer" type="button">Fermer</button></header>
+  <div id="cours-onglets" role="tablist"></div>
+  <div id="cours-texte"></div>
+</aside>
+
+<!-- Verrou -->
+<div class="voile" id="verrou" hidden>
+  <div class="carte" role="alertdialog" aria-labelledby="v-titre">
+    <h1 id="v-titre">Mini-test bloqué</h1>
+    <p class="grand" id="v-texte">Tu as quitté la page du mini-test. Lève la main : ton professeur doit venir débloquer ton poste.</p>
+    <p class="doux">Tes réponses sont conservées. Le temps continue de s'écouler.</p>
+    <div class="champ"><label for="v-code">Code du professeur</label><input id="v-code" type="password" autocomplete="off" inputmode="numeric"></div>
+    <div class="erreur" id="v-erreur" hidden></div>
+    <button class="bouton plein" id="b-debloquer" type="button">Débloquer</button>
+  </div>
+</div>
+
+<!-- Confirmation du rendu -->
+<div class="voile" id="confirmer" hidden>
+  <div class="carte" role="dialog" aria-labelledby="cf-titre">
+    <h1 id="cf-titre">Rendre ta copie ?</h1>
+    <p id="cf-texte"></p>
+    <p class="doux">Tu ne pourras plus modifier tes réponses.</p>
+    <div class="actions">
+      <button class="bouton" id="b-annuler" type="button">Continuer à travailler</button>
+      <span class="espace"></span>
+      <button class="bouton danger" id="b-rendre-ok" type="button">Rendre ma copie</button>
+    </div>
+  </div>
+</div>
+
+<!-- Fin -->
+<section id="ecran-fin" hidden>
+  <div class="fin">
+    <div class="carte fin-tete">
+      <h1 id="fin-titre">Mini-test rendu</h1>
+      <p class="note"><span id="fin-note">–</span><small> / 10</small></p>
+      <p id="fin-texte">Ta copie a bien été enregistrée.</p>
+      <p><a class="bouton plein" href="index.html" style="text-decoration:none;display:inline-block">Retour à l'accueil</a></p>
+    </div>
+    <div class="correction" id="fin-correction" hidden></div>
+  </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+<script src="config.js?v=20261102a"></script>
+<script src="ms.js?v=20261102b"></script>
+<script src="evaluations.js?v=20261205b"></script>
+<script src="verif.js?v=20261014d"></script>
+<script src="schema.js?v=20261014d"></script>
+<script src="exercices.js?v=20261102c"></script>
+<script>
+"use strict";
+const URL_SERVEUR = (window.CONFIG && CONFIG.url || "").trim();
+const $ = id => document.getElementById(id);
+const ecrans = ["ecran-connexion", "ecran-info", "ecran-consignes", "epreuve", "ecran-fin"];
+function montrer(id) { ecrans.forEach(e => $(e).hidden = e !== id); }
+const local = {
+  lire(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  ecrire(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  suppr(k) { try { localStorage.removeItem(k); } catch {} }
+};
+
+/* ---------- État ---------- */
+const S = {
+  eleve: null, meta: null, questions: [], debut: null, decalage: 0,
+  reponses: {}, actuelle: 0, actif: false, verrouille: false, termine: false,
+  file: [], modifie: false, ignorerJusqua: 0, essai: 1,
+  entrees: {}, verifie: false, verifRes: null, minis: []
+};
+const cleLocale = () => `pymini:${S.eleve.id}:${S.meta.id}`;
+const maintenant = () => Date.now() + S.decalage;
+// Les réponses sauvegardées sont marquées avec la version du sujet : si le sujet change,
+// les anciennes réponses sont ignorées au lieu d'apparaître dans les nouvelles questions.
+function sauverLocal() { local.ecrire(cleLocale(), { version: S.meta.iv, reponses: S.reponses, file: S.file, verifie: S.verifie, verifRes: S.verifRes }); }
+
+/* ---------- Réseau ---------- */
+async function appelPost(corps) {
+  const r = await fetch(URL_SERVEUR, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(corps) });
+  return r.json();
+}
+function evenement(type, contenu) {
+  if (type === "sauvegarde") S.file = S.file.filter(e => e.type !== "sauvegarde");
+  S.file.push({ type, contenu: contenu === undefined ? "" : JSON.stringify(contenu) });
+  sauverLocal();
+  envoyerFile();
+}
+let envoiEnCours = false;
+async function envoyerFile() {
+  if (envoiEnCours || !S.file.length) return majSauve();
+  envoiEnCours = true;
+  majSauve();
+  while (S.file.length) {
+    const e = S.file[0];
+    try {
+      const d = await appelPost({ action: "evalEvenement", id: S.eleve.id, code: S.eleve.code, evaluation: S.meta.id, type: e.type, contenu: e.contenu });
+      if (!d.ok && d.erreur !== "pas_commencee") throw new Error(d.erreur);
+      S.file.shift();
+      sauverLocal();
+      if (e.type === "rendu") termine();
+    } catch {
+      break;
+    }
+  }
+  envoiEnCours = false;
+  majSauve();
+  if (S.file.length) setTimeout(envoyerFile, 4000);
+}
+function majSauve() {
+  const el = $("ep-sauve");
+  if (!el) return;
+  el.textContent = S.file.length ? "Enregistrement…" : "Réponses enregistrées";
+}
+
+/* ---------- Déchiffrement ---------- */
+function b64(s) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
+async function dechiffrer(meta, cle) {
+  const k = await crypto.subtle.importKey("raw", b64(cle), "AES-GCM", false, ["decrypt"]);
+  const clair = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(meta.iv) }, k, b64(meta.donnees));
+  return JSON.parse(new TextDecoder().decode(clair)).questions;
+}
+
+/* ---------- Tirage propre à chaque élève ---------- */
+function graine(t) { let h = 2166136261; for (const c of t) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function generateur(g) {
+  return () => { g = (g + 0x6D2B79F5) >>> 0; let t = g; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function tirerQuestions(brutes) {
+  const alea = generateur(graine(S.eleve.id + ":" + S.meta.id));
+  return brutes.map((q, k) => {
+    const v = Math.floor(alea() * q.variantes.length);
+    const choisie = { ...q.variantes[v], points: q.points, titre: q.titre, verif: !!q.verif, num: k + 1, version: "ABC"[v] };
+    if (choisie.type === "qcm") {
+      choisie.bonneReponse = choisie.choix[choisie.bonne];
+      const c = [...choisie.choix];
+      for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(alea() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; }
+      choisie.choix = c;
+    }
+    return choisie;
+  });
+}
+const sur10 = (total, max) => max ? Math.round(total / max * 10 * 2) / 2 : 0;
+const virgule = n => String(n).replace(".", ",");
+
+/* ---------- Python ---------- */
+class Python {
+  constructor() { this.attente = new Map(); this.n = 0; this.demarrer(); }
+  demarrer() {
+    this.pret = new Promise((ok, ko) => { this._ok = ok; this._ko = ko; });
+    this.w = new Worker("worker.js?v=20261014d");
+    this.w.onmessage = e => {
+      const d = e.data;
+      if (d.type === "pret") this._ok();
+      else if (d.type === "echec") this._ko(d.message);
+      else if (d.type === "resultat") { const f = this.attente.get(d.id); if (f) { this.attente.delete(d.id); f(d); } }
+    };
+  }
+  async lancer(params, delai = 3000) {
+    await this.pret;
+    const id = ++this.n;
+    return new Promise(res => {
+      const m = setTimeout(() => {
+        this.attente.delete(id); this.w.terminate(); this.demarrer();
+        res({ sortie: "", erreur: { type: "Expire", message: "", ligne: null } });
+      }, delai);
+      this.attente.set(id, d => { clearTimeout(m); res(d); });
+      this.w.postMessage({ id, ...params });
+    });
+  }
+}
+let python = null;
+
+/* ---------- Connexion ---------- */
+$("etablissement").textContent = (window.CONFIG && CONFIG.etablissement) || "";
+if (!URL_SERVEUR) { $("demo").hidden = false; $("b-connexion").disabled = true; }
+const session = local.lire("pyclasse:session", null);
+if (session && session.code && !session.ms) { $("c-id").value = session.id; }
+if (window.MS && MS.disponible && URL_SERVEUR) {
+  $("b-microsoft").hidden = false; $("ou-ms").hidden = false;
+  if (CONFIG.msSeulement) { ["champ-id", "champ-code", "b-connexion", "ou-ms"].forEach(i => { $(i).hidden = true; }); $("c-id").required = false; $("c-code").required = false; }
+  $("b-microsoft").addEventListener("click", () => { $("b-microsoft").disabled = true; MS.demarrer("mini.html" + location.search).catch(() => { $("b-microsoft").disabled = false; }); });
+}
+
+$("form-connexion").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  S.eleve = { id: $("c-id").value.trim().toLowerCase(), code: $("c-code").value.trim() };
+  await charger();
+});
+$("b-reessayer").addEventListener("click", charger);
+// Élève déjà connecté avec Microsoft : on reprend directement, sans retaper quoi que ce soit.
+if (session && session.ms && URL_SERVEUR) { S.eleve = { id: session.id, code: session.code, ms: true }; charger(); }
+
+/* Mini-test demandé : mini.html?m=mini4 (retenu aussi pour la durée de l'onglet, au cas où la connexion Microsoft fait passer par l'accueil). */
+const PARAM = new URLSearchParams(location.search).get("m");
+if (PARAM) { try { sessionStorage.setItem("pymini:choix", PARAM); } catch {} }
+let choix = PARAM || (() => { try { return sessionStorage.getItem("pymini:choix"); } catch { return null; } })();
+if (choix && !/^mini[4-8]$/.test(choix)) choix = null;
+
+async function charger() {
+  const err = $("erreur-connexion");
+  err.hidden = true;
+  $("b-connexion").disabled = true;
+  try {
+    const d = await appelPost({ action: "miniEtat", id: S.eleve.id, code: S.eleve.code, mini: choix || "" });
+    if (!d.ok) { err.textContent = d.erreur === "trop_d_essais" ? "Trop d'essais ratés. Attends 10 minutes ou demande à ton professeur." : S.eleve.ms ? "Ta connexion Microsoft a expiré. Reconnecte-toi avec Microsoft." : "Identifiant ou code incorrect."; err.hidden = false; montrer("ecran-connexion"); return; }
+    S.eleve.prenom = d.prenom;
+    S.eleve.classe = d.classe;
+    S.minis = d.minis;
+    S.decalage = d.maintenant - Date.now();
+    const m = choix && d.minis.find(x => x.id === choix);
+    if (!m) return listeMinis(`Bonjour ${d.prenom}. Choisis un mini-test.`);
+    S.meta = (window.EVALUATIONS || []).find(e => e.id === m.id);
+    if (!S.meta) return info("Page à mettre à jour", "Ce mini-test n'est pas encore sur le site. Préviens ton professeur.");
+    if (m.rendu) return info("Mini-test déjà rendu", m.note !== null && m.note !== undefined ? `Tu as déjà rendu ta copie. Ta note : ${virgule(m.note)} / 10.` : "Tu as déjà rendu ta copie pour ce mini-test.", true);
+    if (!m.debut && !m.ouvert) return info("Mini-test pas encore débloqué", `Bonjour ${d.prenom}. Ton professeur ne t'a pas encore débloqué « ${S.meta.titre} ». Tu peux le faire quand il l'aura ouvert pour toi : reviens ici et clique sur Réessayer.`, true);
+    if (m.expire || (m.debut && !m.cle)) return info("Temps écoulé", "Le temps de ce mini-test est écoulé, ou ta copie ne peut plus être ouverte. Préviens ton professeur.", true);
+    // La clé n'est envoyée qu'une fois le mini-test commencé : avant, il n'y a aucune question dans la page.
+    S.questions = m.cle ? tirerQuestions(await dechiffrer(S.meta, m.cle)) : [];
+    S.debut = m.debut;
+    const l = local.lire(cleLocale(), {});
+    const sv = m.reponses && m.reponses.version === S.meta.iv ? m.reponses : {};
+    const enLocal = l.version === S.meta.iv ? l : {};
+    S.reponses = Object.assign({}, sv.reponses || {}, enLocal.reponses || {});
+    S.verifie = !!m.verifie || !!enLocal.verifie;
+    S.verifRes = enLocal.verifRes || sv.verifRes || null;
+    if (l.version !== S.meta.iv) l.file = [];
+    S.file = l.file || [];
+    S.reprise = !!S.debut;
+    S.verrouille = !!m.verrouille;
+    consignes();
+  } catch (e) {
+    err.textContent = "Connexion impossible. Vérifie l'accès à Internet puis réessaie.";
+    err.hidden = false;
+    montrer("ecran-connexion");
+  } finally {
+    $("b-connexion").disabled = false;
+  }
+}
+function listeMinis(texte) {
+  info("Mini-tests de chapitre", texte, false);
+  const zone = $("choix-mini");
+  zone.replaceChildren();
+  S.minis.forEach(m => {
+    const meta = (window.EVALUATIONS || []).find(e => e.id === m.id);
+    const r = document.createElement("div");
+    r.className = "rangee" + (m.rendu ? " rendu" : (m.ouvert || m.debut) ? " ouvert" : "");
+    const t = document.createElement("div");
+    const nom = document.createElement("strong"); nom.textContent = meta ? meta.titre : m.id;
+    const etat = document.createElement("small");
+    etat.textContent = m.rendu ? `Rendu${m.note !== null && m.note !== undefined ? " · " + virgule(m.note) + " / 10" : ""}` : m.debut ? "Commencé" : m.ouvert ? "Débloqué" : "Pas encore débloqué";
+    t.append(nom, etat);
+    r.appendChild(t);
+    if (!m.rendu && (m.ouvert || m.debut) && meta) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "bouton plein"; b.textContent = m.debut ? "Reprendre" : "Commencer";
+      b.addEventListener("click", () => { choix = m.id; charger(); });
+      r.appendChild(b);
+    }
+    zone.appendChild(r);
+  });
+  zone.hidden = false;
+}
+$("b-liste").addEventListener("click", () => { choix = null; try { sessionStorage.removeItem("pymini:choix"); } catch {} charger(); });
+function info(titre, texte, avecListe) {
+  $("info-titre").textContent = titre;
+  $("info-texte").textContent = texte;
+  $("choix-mini").hidden = true;
+  $("b-reessayer").hidden = false;
+  $("b-liste").hidden = !avecListe;
+  montrer("ecran-info");
+}
+
+/* ---------- Consignes ---------- */
+function consignes() {
+  $("cs-titre").textContent = S.meta.titre;
+  $("cs-eleve").textContent = `${S.eleve.prenom} · ${S.eleve.classe}`;
+  $("cs-duree").textContent = S.reprise ? `${S.meta.duree} min (déjà commencée)` : `${S.meta.duree} min`;
+  $("cs-questions").textContent = `${S.meta.nb} questions · ${S.meta.total} points`;
+  $("b-commencer").textContent = (S.reprise ? "Reprendre " : "Commencer ") + "le mini-test";
+  montrer("ecran-consignes");
+  if (!python) {
+    python = new Python();
+    python.pret.then(() => { S.pythonPret = true; $("cs-python").hidden = true; $("b-commencer").disabled = false; })
+      .catch(() => { $("cs-python").textContent = "Python n'a pas pu se charger. Recharge la page."; });
+  }
+}
+
+async function pleinEcran() {
+  if (document.fullscreenElement) return true;
+  try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); return true; }
+  catch { return false; }
+}
+
+$("b-commencer").addEventListener("click", async () => {
+  const csErr = $("cs-erreur");
+  csErr.hidden = true;
+  S.ignorerJusqua = Date.now() + 2000;
+  const ok = await pleinEcran();
+  if (!ok) { csErr.textContent = "Le plein écran est obligatoire. Utilise Chrome, Edge ou Firefox sur un ordinateur, puis réessaie."; csErr.hidden = false; return; }
+  $("b-commencer").disabled = true;
+  if (!S.debut || !S.questions.length) {
+    try {
+      const d = await appelPost({ action: "evalEvenement", id: S.eleve.id, code: S.eleve.code, evaluation: S.meta.id, type: "debut" });
+      if (!d.ok) throw new Error(d.erreur);
+      S.debut = d.debut;
+      if (!S.questions.length) {
+        if (!d.cle) throw new Error("cle");
+        S.questions = tirerQuestions(await dechiffrer(S.meta, d.cle));
+      }
+    } catch (e) {
+      csErr.textContent = e.message === "fermee" ? "Ton professeur n'a pas (ou plus) débloqué ce mini-test pour toi."
+        : e.message === "expire" ? "Le temps de ce mini-test est écoulé. Préviens ton professeur."
+        : "Impossible de démarrer : vérifie la connexion puis réessaie.";
+      csErr.hidden = false;
+      $("b-commencer").disabled = false;
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      return;
+    }
+  }
+  demarrerEpreuve();
+});
+
+/* ---------- Épreuve ---------- */
+const editeur = CodeMirror.fromTextArea($("code"), {
+  mode: "python", lineNumbers: true, indentUnit: 4, tabSize: 4, indentWithTabs: false,
+  dragDrop: false, inputStyle: "contenteditable",
+  extraKeys: {
+    Tab: cm => cm.somethingSelected() ? cm.indentSelection("add") : cm.replaceSelection("    ", "end"),
+    "Shift-Tab": cm => cm.indentSelection("subtract"),
+    "Ctrl-Enter": () => executer(), "Cmd-Enter": () => executer()
+  }
+});
+editeur.on("beforeChange", (cm, ch) => { if (ch.origin === "paste" || ch.origin === "drop") ch.cancel(); });
+editeur.on("change", () => { const q = S.questions[S.actuelle]; if (q && q.type === "code") { S.reponses[S.actuelle] = editeur.getValue(); modifie(); } });
+$("q-reponse").addEventListener("input", () => { S.reponses[S.actuelle] = $("q-reponse").value; modifie(); });
+function modifie() { S.modifie = true; sauverLocal(); dessinerListe(); }
+
+function demarrerEpreuve() {
+  S.actif = true;
+  $("ep-titre").innerHTML = "";
+  $("ep-titre").append(S.meta.titre);
+  const sm = document.createElement("small"); sm.textContent = `${S.eleve.prenom} · ${S.eleve.classe}`; $("ep-titre").appendChild(sm);
+  montrer("epreuve");
+  afficherQuestion(0);
+  majSauve();
+  envoyerFile();
+  clearInterval(S.minuteur); clearInterval(S.sauveur);
+  S.minuteur = setInterval(tic, 1000);
+  S.sauveur = setInterval(() => { if (S.modifie && !S.termine) { S.modifie = false; evenement("sauvegarde", { version: S.meta.iv, reponses: S.reponses, verifRes: S.verifRes }); } }, 30000);
+  tic();
+  if (S.verrouille) verrouiller(null, true);
+  else if (S.reprise) incident("reprise", true);
+}
+
+function dessinerChoix(q, i) {
+  const zone = $("q-qcm");
+  zone.innerHTML = "";
+  q.choix.forEach((c, k) => {
+    const l = document.createElement("label");
+    l.className = "choix" + (S.reponses[i] === c ? " coche" : "");
+    const r = document.createElement("input");
+    r.type = "radio"; r.name = "qcm"; r.id = "choix-" + k; r.checked = S.reponses[i] === c;
+    r.addEventListener("change", () => { S.reponses[i] = c; modifie(); dessinerChoix(q, i); });
+    const t = document.createElement("code"); t.textContent = c;
+    l.append(r, t);
+    zone.appendChild(l);
+  });
+}
+function estRepondu(i) {
+  const q = S.questions[i], r = S.reponses[i];
+  if (r === undefined || !String(r).trim()) return false;
+  return q.type !== "code" || r.trim() !== (q.depart || "").trim();
+}
+function dessinerListe() {
+  const nav = $("liste");
+  nav.innerHTML = "";
+  S.questions.forEach((q, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "q-bouton" + (i === S.actuelle ? " actif" : "") + (estRepondu(i) ? " repondu" : "");
+    b.innerHTML = `<span>Question ${i + 1}</span><small>${q.points} pts</small>`;
+    b.addEventListener("click", () => afficherQuestion(i));
+    nav.appendChild(b);
+  });
+  const r = document.createElement("button");
+  r.type = "button"; r.className = "bouton danger"; r.textContent = "Rendre ma copie";
+  r.addEventListener("click", demanderRendu);
+  nav.appendChild(r);
+}
+
+function afficherQuestion(i) {
+  S.actuelle = i;
+  const q = S.questions[i];
+  $("q-num").textContent = `Question ${i + 1} sur ${S.questions.length}`;
+  $("q-titre").innerHTML = "";
+  $("q-titre").append(q.titre);
+  const sm = document.createElement("small"); sm.textContent = `${q.points} points`; $("q-titre").appendChild(sm);
+  $("q-enonce").innerHTML = q.enonce;
+  $("q-schema").hidden = !q.schema;
+  $("q-schema").innerHTML = q.schema ? Schema.dessiner(q.schema) : "";
+  const code = q.type === "code", qcm = q.type === "qcm";
+  $("q-programme").hidden = code || !q.programme;
+  $("q-texte").hidden = code || qcm;
+  $("q-qcm").hidden = !qcm;
+  $("q-code").hidden = !code;
+  $("b-executer").hidden = !code;
+  $("b-depart").hidden = !code;
+  $("q-entree").hidden = !code;
+  if (code) $("entree").value = S.entrees[i] || "";
+  $("b-verifier").hidden = !(code && q.verif);
+  $("b-verifier").disabled = S.verifie;
+  $("b-verifier").textContent = "Vérifier mon programme (une seule fois)";
+  $("console").hidden = true;
+  montrerVerif(q);
+  if (code) {
+    const r = S.reponses[i];
+    editeur.setValue(r !== undefined && String(r).trim() ? r : (q.depart || ""));
+    editeur.clearHistory();
+    setTimeout(() => { editeur.refresh(); editeur.focus(); }, 0);
+  } else {
+    $("q-programme").textContent = q.programme || "";
+    if (qcm) dessinerChoix(q, i);
+    else $("q-reponse").value = S.reponses[i] || "";
+  }
+  $("b-prec").disabled = i === 0;
+  $("b-suiv").hidden = i === S.questions.length - 1;
+  dessinerListe();
+  $("question").scrollTop = 0;
+}
+$("entree").addEventListener("input", () => { S.entrees[S.actuelle] = $("entree").value; });
+$("b-prec").addEventListener("click", () => afficherQuestion(Math.max(0, S.actuelle - 1)));
+$("b-suiv").addEventListener("click", () => afficherQuestion(Math.min(S.questions.length - 1, S.actuelle + 1)));
+$("b-depart").addEventListener("click", () => { editeur.setValue(S.questions[S.actuelle].depart || ""); editeur.focus(); });
+
+let execEnCours = false;
+async function executer() {
+  const q = S.questions[S.actuelle];
+  if (!q || q.type !== "code" || execEnCours || S.verrouille) return;
+  execEnCours = true;
+  $("b-executer").disabled = true;
+  $("console").hidden = false;
+  $("sortie").textContent = "…";
+  $("message").hidden = true;
+  const r = await python.lancer({ code: editeur.getValue(), entree: ($("entree").value || "").replace(/\n+$/, ""), echo: true });
+  $("sortie").textContent = r.sortie || (r.erreur ? "(rien n'a été affiché)" : "(le programme n'affiche rien)");
+  const m = VERIF.messageErreur(r.erreur);
+  if (m) { $("message").textContent = "Problème : " + m.texte; $("message").hidden = false; }
+  $("b-executer").disabled = false;
+  execEnCours = false;
+}
+$("b-executer").addEventListener("click", executer);
+
+/* ---------- Vérification unique (question où l'on écrit un programme entier) ---------- */
+let confirmationVerif = null;
+function montrerVerif(q) {
+  const z = $("verif-zone");
+  const r = S.verifRes;
+  if (!q || !q.verif || !r || r.q !== q.num) { z.hidden = true; z.replaceChildren(); return; }
+  z.replaceChildren();
+  const t = document.createElement("p");
+  const g = document.createElement("strong"); g.textContent = `Résultat de ta vérification : ${r.ok} test${r.ok > 1 ? "s" : ""} réussi${r.ok > 1 ? "s" : ""} sur ${r.total}.`;
+  t.appendChild(g);
+  z.appendChild(t);
+  if (r.regles && r.regles.length) { const p = document.createElement("p"); p.textContent = "Consigne non respectée : " + r.regles.join(" "); z.appendChild(p); }
+  (r.lignes || []).forEach(l => {
+    const d = document.createElement("div"); d.className = "ligne " + (l.bon ? "ok" : "ko");
+    const a = document.createElement("span"); a.textContent = (l.bon ? "✓ " : "✗ ") + l.titre;
+    const b = document.createElement("code"); b.textContent = "Attendu : " + l.attendu + (l.bon ? "" : "\nObtenu : " + l.obtenu);
+    d.append(a, b); z.appendChild(d);
+  });
+  const p2 = document.createElement("p"); p2.className = "doux"; p2.textContent = "Tu as utilisé ta vérification. Tu peux encore modifier ton programme, puis rendre ta copie.";
+  z.appendChild(p2);
+  z.hidden = false;
+}
+async function verifierProgramme() {
+  const q = S.questions[S.actuelle];
+  if (!q || q.type !== "code" || !q.verif || S.verifie || S.verrouille || execEnCours) return;
+  const b = $("b-verifier");
+  if (!confirmationVerif) {   // premier clic : on demande confirmation (pas de fenêtre du navigateur : elle bloquerait la page)
+    b.textContent = "Clique encore pour confirmer : une seule vérification";
+    confirmationVerif = setTimeout(() => { confirmationVerif = null; if (!S.verifie) b.textContent = "Vérifier mon programme (une seule fois)"; }, 6000);
+    return;
+  }
+  clearTimeout(confirmationVerif); confirmationVerif = null;
+  b.disabled = true; b.textContent = "Vérification…";
+  const code = editeur.getValue().trim() ? editeur.getValue() : (q.depart || "");
+  try {
+    const d = await appelPost({ action: "evalEvenement", id: S.eleve.id, code: S.eleve.code, evaluation: S.meta.id, type: "verif", contenu: JSON.stringify({ q: q.num }) });
+    if (!d.ok && d.erreur !== "deja_verifie") throw new Error(d.erreur);
+    if (d.erreur === "deja_verifie") { S.verifie = true; sauverLocal(); b.textContent = "Vérification déjà utilisée"; return; }
+  } catch {
+    b.disabled = false; b.textContent = "Vérifier mon programme (une seule fois)";
+    $("console").hidden = false; $("sortie").textContent = ""; $("message").textContent = "Impossible de contacter le serveur : ta vérification n'a pas été utilisée. Réessaie."; $("message").hidden = false;
+    return;
+  }
+  S.verifie = true;
+  execEnCours = true;
+  try {
+    const regles = VERIF.problemesDeCode(q, code);
+    let ok = 0; const lignes = [];
+    for (const t of q.tests) {
+      const r = await python.lancer({ code, entree: t.entree || "", ajout: t.ajout || "", echo: false });
+      const obtenu = t.ajout ? derniereLigne(r.sortie) : VERIF.normaliser(r.sortie);
+      const attendu = t.ajout ? derniereLigne(t.attendu) : VERIF.normaliser(t.attendu);
+      const bon = !r.erreur && obtenu === attendu;
+      if (bon) ok++;
+      const m = VERIF.messageErreur(r.erreur);
+      lignes.push({ bon, titre: t.ajout ? "Appel : " + t.ajout.replace(/\n/g, " ⏎ ") : "Entrée : " + (t.entree ? t.entree.replace(/\n/g, " ⏎ ") : "(aucune)"), attendu: attendu, obtenu: r.erreur ? (m ? "Problème : " + m.texte : "une erreur") : obtenu });
+      if (r.erreur && (r.erreur.type === "Expire" || /SyntaxError|IndentationError|TabError/.test(r.erreur.type))) { for (let k = lignes.length; k < q.tests.length; k++) { const u = q.tests[k]; lignes.push({ bon: false, titre: u.ajout ? "Appel : " + u.ajout : "Entrée : " + (u.entree || "(aucune)"), attendu: VERIF.normaliser(u.attendu), obtenu: "(non testé)" }); } break; }
+    }
+    S.verifRes = { q: q.num, ok, total: q.tests.length, regles, lignes };
+  } finally { execEnCours = false; }
+  b.textContent = "Vérification utilisée";
+  sauverLocal();
+  evenement("sauvegarde", { version: S.meta.iv, reponses: S.reponses, verifRes: S.verifRes });
+  montrerVerif(q);
+}
+$("b-verifier").addEventListener("click", verifierProgramme);
+
+/* ---------- Cours consultable pendant le mini-test : chapitre en cours et chapitres précédents ---------- */
+let coursChapitre = 0;
+function dessinerCours(n) {
+  const parcours = window.PARCOURS || [];
+  const max = Math.min(S.meta.chapitre || parcours.length, parcours.length);
+  const onglets = $("cours-onglets");
+  if (!onglets.children.length) {
+    for (let i = 1; i <= max; i++) {
+      const b = document.createElement("button");
+      b.type = "button"; b.setAttribute("role", "tab"); b.textContent = `${i}. ${parcours[i - 1].titre}`;
+      b.addEventListener("click", () => dessinerCours(i));
+      onglets.appendChild(b);
+    }
+  }
+  coursChapitre = n;
+  [...onglets.children].forEach((b, k) => b.setAttribute("aria-selected", String(k + 1 === n)));
+  const m = parcours[n - 1];
+  const z = $("cours-texte");
+  z.replaceChildren();
+  if (!m) return;
+  const h = document.createElement("h2"); h.textContent = `${n}. ${m.titre}`;
+  const no = document.createElement("p"); no.className = "notion"; no.textContent = m.notion || "";
+  const corps = document.createElement("div"); corps.innerHTML = m.cours + (m.schemaCours && window.Schema ? `<div class="schema-zone">${Schema.dessiner(m.schemaCours)}</div>` : "");
+  z.append(h, no, corps);
+  z.scrollTop = 0;
+}
+function ouvrirCours(ouvert) {
+  $("cours-panneau").hidden = !ouvert;
+  if (ouvert) dessinerCours(coursChapitre || S.meta.chapitre || 1);
+}
+$("b-cours").addEventListener("click", () => ouvrirCours($("cours-panneau").hidden));
+$("b-cours-fermer").addEventListener("click", () => ouvrirCours(false));
+
+/* ---------- Chronomètre ---------- */
+function tic() {
+  if (!S.debut || S.termine) return;
+  const reste = Math.max(0, S.debut + S.meta.duree * 60000 - maintenant());
+  const m = Math.floor(reste / 60000), s = Math.floor(reste / 1000) % 60;
+  $("ep-chrono").textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  $("ep-chrono").classList.toggle("bientot", reste < 5 * 60000);
+  if (reste <= 0) rendre(true);
+}
+
+/* ---------- Surveillance ---------- */
+const NOMS_INCIDENTS = { onglet: "changement d'onglet ou de fenêtre", fenetre: "sortie de la fenêtre", plein_ecran: "sortie du plein écran", reprise: "page rechargée ou rouverte" };
+function incident(type, force) {
+  if (!S.actif || S.termine || S.verrouille || (!force && Date.now() < S.ignorerJusqua)) return;
+  evenement("incident", { type, question: S.actuelle + 1 });
+  verrouiller(type);
+}
+function verrouiller(type, depuisServeur) {
+  S.verrouille = true;
+  $("cours-panneau").hidden = true;
+  sauverLocal();
+  const heure = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  $("v-texte").textContent = depuisServeur
+    ? "Ton mini-test a été bloqué. Lève la main : ton professeur doit venir débloquer ton poste."
+    : `Tu as quitté le mini-test à ${heure} (${NOMS_INCIDENTS[type] || type}). Lève la main : ton professeur doit venir débloquer ton poste.`;
+  $("v-code").value = "";
+  $("v-erreur").hidden = true;
+  $("verrou").hidden = false;
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) incident("onglet"); });
+window.addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) incident(document.hidden ? "onglet" : "fenetre"); }, 300));
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) incident("plein_ecran"); });
+window.addEventListener("beforeunload", e => { if (S.actif && !S.termine) { e.preventDefault(); e.returnValue = ""; } });
+["copy", "cut", "paste", "contextmenu", "dragstart", "drop"].forEach(t => document.addEventListener(t, e => { if (S.actif && !S.termine) e.preventDefault(); }, true));
+document.addEventListener("keydown", e => {
+  if (!S.actif || S.termine) return;
+  const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+  if (k === "f12" || (ctrl && e.shiftKey && ["i", "j", "c"].includes(k)) || (ctrl && ["u", "s", "p", "v", "c", "x", "o"].includes(k))) {
+    e.preventDefault(); e.stopPropagation();
+  }
+}, true);
+
+$("b-debloquer").addEventListener("click", async () => {
+  S.ignorerJusqua = Date.now() + 2500;
+  await pleinEcran();
+  const cle = $("v-code").value.trim();
+  $("v-erreur").hidden = true;
+  $("b-debloquer").disabled = true;
+  try {
+    const d = await appelPost({ action: "debloquer", id: S.eleve.id, code: S.eleve.code, evaluation: S.meta.id, cle });
+    if (!d.ok) throw new Error(d.erreur);
+    S.verrouille = false;
+    S.ignorerJusqua = Date.now() + 1500;
+    $("verrou").hidden = true;
+    if (!document.fullscreenElement) { const ok = await pleinEcran(); if (!ok) verrouiller("plein_ecran"); }
+  } catch (e) {
+    $("v-erreur").textContent = e.message === "code_prof" ? "Code incorrect." : "Vérification impossible : connexion Internet ?";
+    $("v-erreur").hidden = false;
+  }
+  $("b-debloquer").disabled = false;
+});
+
+/* ---------- Rendu et correction ---------- */
+function demanderRendu() {
+  const n = S.questions.filter((q, i) => estRepondu(i)).length;
+  $("cf-texte").textContent = `Tu as répondu à ${n} question${n > 1 ? "s" : ""} sur ${S.questions.length}.`;
+  $("confirmer").hidden = false;
+}
+$("b-annuler").addEventListener("click", () => { $("confirmer").hidden = true; });
+$("b-rendre-ok").addEventListener("click", () => { $("confirmer").hidden = true; rendre(false); });
+
+function normaliserReponse(t) {
+  return String(t || "").replace(/\r/g, "").split("\n").map(l => l.trim().replace(/\s+/g, " ")).filter((l, i, a) => l !== "" || (i > 0 && i < a.length - 1)).join("\n").trim().toLowerCase();
+}
+function derniereLigne(t) { const l = String(t).replace(/\r/g, "").split("\n").map(x => x.trimEnd()).filter(x => x !== ""); return l.length ? l[l.length - 1] : ""; }
+
+async function corrigerQuestion(q, rep) {
+  if (q.type === "qcm") {
+    const ok = rep === q.bonneReponse;
+    return { q: q.num, v: q.version, points: ok ? q.points : 0, max: q.points, juste: ok };
+  }
+  if (q.type === "prediction") {
+    const ok = [q.attendu, ...(q.accepte || [])].some(a => normaliserReponse(a) === normaliserReponse(rep));
+    return { q: q.num, v: q.version, points: ok ? q.points : 0, max: q.points, juste: ok };
+  }
+  const code = rep !== undefined && String(rep).trim() ? rep : (q.depart || "");
+  const regles = VERIF.problemesDeCode(q, code);
+  let ok = 0, erreur = "";
+  for (const t of q.tests) {
+    const r = await python.lancer({ code, entree: t.entree || "", ajout: t.ajout || "", echo: false });
+    const obtenu = t.ajout ? derniereLigne(r.sortie) : VERIF.normaliser(r.sortie);
+    const attendu = t.ajout ? derniereLigne(t.attendu) : VERIF.normaliser(t.attendu);
+    if (!r.erreur && obtenu === attendu) ok++;
+    else if (r.erreur && !erreur) erreur = r.erreur.type;
+    if (r.erreur && (r.erreur.type === "Expire" || /SyntaxError|IndentationError|TabError/.test(r.erreur.type))) break;
+  }
+  let p = q.points * ok / q.tests.length;
+  if (regles.length) p = p / 2;
+  p = Math.round(p * 2) / 2;
+  return { q: q.num, v: q.version, points: p, max: q.points, tests: `${ok}/${q.tests.length}`, regles, erreur };
+}
+
+async function rendre(auto) {
+  if (S.termine || S.rendant) return;
+  S.rendant = true;
+  S.actif = false;
+  $("cours-panneau").hidden = true;
+  $("verrou").hidden = true;
+  $("confirmer").hidden = true;
+  info("Correction en cours…", "Ne ferme pas la page.");
+  $("b-reessayer").hidden = true;
+  // Si Python ne répond plus (chargement raté, plantage), la copie part quand même :
+  // les questions qu'on n'a pas pu corriger valent 0 et le professeur le voit dans la colonne « erreur ».
+  let pythonOk = true;
+  try { await python.pret; } catch { pythonOk = false; }
+  const details = [];
+  for (let i = 0; i < S.questions.length; i++) {
+    const q = S.questions[i];
+    try {
+      if (!pythonOk && q.type === "code") throw new Error("python");
+      details.push(await corrigerQuestion(q, S.reponses[i]));
+    } catch {
+      details.push({ q: q.num, v: q.version, points: 0, max: q.points, tests: `0/${(q.tests || []).length}`, regles: [], erreur: "correction_impossible" });
+    }
+  }
+  const total = details.reduce((a, d) => a + d.points, 0);
+  const max = details.reduce((a, d) => a + d.max, 0);
+  const note = sur10(total, max);
+  S.resultat = { total, max, note, details };
+  evenement("rendu", { total, max, note, bareme: 10, details, reponses: S.reponses, verifie: S.verifie, auto, fin: maintenant() });
+  info("Envoi de ta copie…", "Ne ferme pas la page tant que ce message est affiché.");
+  $("b-reessayer").hidden = true;
+}
+function termine() {
+  S.termine = true;
+  $("cours-panneau").hidden = true;
+  local.suppr(cleLocale());
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  afficherCorrection();
+  montrer("ecran-fin");
+}
+
+function bloc(etiquette, texte, classe) {
+  const d = document.createElement("div");
+  d.className = "cor-bloc " + (classe || "");
+  const e = document.createElement("span"); e.textContent = etiquette;
+  const p = document.createElement("pre"); p.textContent = texte;
+  d.append(e, p);
+  return d;
+}
+function afficherCorrection() {
+  const r = S.resultat;
+  if (!r) return;
+  $("fin-note").textContent = virgule(r.note);
+  $("fin-texte").textContent = `Tu as obtenu ${virgule(r.total)} points sur ${r.max}.` + " " + "Voici la correction, question par question.";
+  const zone = $("fin-correction");
+  zone.innerHTML = "";
+  S.questions.forEach((q, i) => {
+    const d = r.details[i];
+    const art = document.createElement("article");
+    art.className = "cor" + (d.points === d.max ? " plein" : d.points === 0 ? " zero" : " partiel");
+    const h = document.createElement("header");
+    const t = document.createElement("strong"); t.textContent = `Question ${i + 1} · ${q.titre}`;
+    const pts = document.createElement("span"); pts.className = "pts"; pts.textContent = `${virgule(d.points)} / ${d.max}`;
+    h.append(t, pts);
+    art.appendChild(h);
+    const corps = document.createElement("div"); corps.className = "cor-corps";
+    if (q.schema) { const z = document.createElement("div"); z.className = "schema-zone cor-schema"; z.innerHTML = Schema.dessiner(q.schema); corps.appendChild(z); }
+    if (q.type === "qcm") {
+      if (q.programme) corps.appendChild(bloc("L'instruction", q.programme, "prog"));
+      corps.appendChild(bloc("Ta réponse", S.reponses[i] || "(pas de réponse)"));
+      corps.appendChild(bloc("Bonne réponse", q.bonneReponse, "bon"));
+    } else if (q.type === "prediction") {
+      if (q.programme) corps.appendChild(bloc("Le programme", q.programme, "prog"));
+      corps.appendChild(bloc("Ta réponse", (S.reponses[i] || "").trim() || "(pas de réponse)"));
+      corps.appendChild(bloc("Bonne réponse", q.attendu, "bon"));
+    } else {
+      const rep = S.reponses[i] !== undefined && String(S.reponses[i]).trim() ? S.reponses[i] : "(pas de réponse)";
+      corps.appendChild(bloc("Ton programme", rep));
+      corps.appendChild(bloc("Une solution", q.corrige || "", "bon"));
+      const infos = [`Tests réussis : ${d.tests}`];
+      if (d.regles && d.regles.length) infos.push("Consigne non respectée : " + d.regles.join(" ") + " (points divisés par 2)");
+      const p = document.createElement("p"); p.className = "cor-info"; p.textContent = infos.join(" · ");
+      corps.appendChild(p);
+    }
+    if (q.explication) { const p = document.createElement("p"); p.className = "cor-info"; p.textContent = q.explication; corps.appendChild(p); }
+    art.appendChild(corps);
+    zone.appendChild(art);
+  });
+  zone.hidden = false;
+}
+</script>
+</body>
+</html>

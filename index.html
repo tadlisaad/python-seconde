@@ -102,6 +102,14 @@ main { max-width: 1040px; margin: 0 auto; padding: 1.8rem 16px 4rem; display: gr
 .etat-eval.rendu { background: var(--ok-doux); }
 .etat-eval .note { font-family: var(--f-titre); font-size: 1.6rem; font-weight: 800; color: var(--ok); }
 
+.mini-liste { display: grid; gap: .45rem; }
+.mini-ligne { display: flex; align-items: center; justify-content: space-between; gap: .6rem; border-radius: 10px; padding: .55rem .75rem; background: var(--fond); color: var(--doux); }
+.mini-ligne strong { color: var(--encre); display: block; font-size: .95rem; }
+.mini-ligne small { display: block; }
+.mini-ligne.ouvert { background: var(--surligne-doux); color: var(--encre); }
+.mini-ligne.rendu { background: var(--ok-doux); color: var(--encre); }
+.mini-ligne .note { font-family: var(--f-titre); font-size: 1.25rem; font-weight: 800; color: var(--ok); white-space: nowrap; }
+.mini-ligne .bouton { padding: .4rem .8rem; white-space: nowrap; }
 .bloc-cours { background: var(--papier); border: 1px solid var(--trait); border-radius: 14px; padding: 1.2rem 1.3rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
 .bloc-cours h2 { font-size: 1.25rem; }
 .bloc-cours p { margin: .2rem 0 0; color: var(--doux); }
@@ -158,6 +166,7 @@ main { max-width: 1040px; margin: 0 auto; padding: 1.8rem 16px 4rem; display: gr
     <a href="cours.html#algo">📖 Cours algorigrammes</a>
     <a href="cours.html#python">📖 Cours Python</a>
     <a href="#evaluations">Évaluations</a>
+    <a href="#minitests">Mini-tests</a>
   </nav>
   <main>
     <div class="bonjour">
@@ -197,6 +206,13 @@ main { max-width: 1040px; margin: 0 auto; padding: 1.8rem 16px 4rem; display: gr
         <div id="etat-eval"><span class="chargement">Vérification…</span></div>
       </section>
     </div>
+
+    <section class="carte" id="minitests" style="margin-bottom:1rem">
+      <div class="etape">Fin de chapitre</div>
+      <h2><svg class="icone-carte" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 22V14M15 5h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Mini-tests de chapitre</h2>
+      <p>Un mini-test de 10 minutes (5 questions, noté sur 10) après chaque chapitre, du 4 au 8. Ton professeur le débloque quand tu as fini le chapitre.</p>
+      <div class="mini-liste" id="liste-minis"><span class="chargement">Vérification…</span></div>
+    </section>
 
     <section class="bloc-cours">
       <div>
@@ -286,6 +302,39 @@ async function verifierEval(session) {
   }
 }
 
+const TITRES_MINIS = { mini4: "Chapitre 4 : Demander", mini5: "Chapitre 5 : Décider", mini6: "Chapitre 6 : Plusieurs cas", mini7: "Chapitre 7 : Tant que", mini8: "Chapitre 8 : Fonctions" };
+function dessinerMinis(etats) {
+  const zone = $("liste-minis");
+  zone.replaceChildren();
+  Object.keys(TITRES_MINIS).forEach(id => {
+    const e = (etats || []).find(x => x.id === id) || {};
+    const ligne = document.createElement("div");
+    const t = document.createElement("div");
+    const nom = document.createElement("strong"); nom.textContent = TITRES_MINIS[id];
+    const detail = document.createElement("small");
+    t.append(nom, detail);
+    ligne.appendChild(t);
+    if (e.rendu) {
+      ligne.className = "mini-ligne rendu"; detail.textContent = "Mini-test rendu";
+      if (e.note !== null && e.note !== undefined) { const n = document.createElement("span"); n.className = "note"; n.textContent = String(e.note).replace(".", ",") + " / 10"; ligne.appendChild(n); }
+    } else if (e.ouvert || e.debut) {
+      ligne.className = "mini-ligne ouvert"; detail.textContent = e.debut ? "Commencé : reprends-le" : "Débloqué : tu peux le faire";
+      const a = document.createElement("a"); a.className = "bouton plein"; a.href = "mini.html?m=" + id; a.textContent = e.debut ? "Reprendre" : "Commencer";
+      ligne.appendChild(a);
+    } else {
+      ligne.className = "mini-ligne"; detail.textContent = "🔒 Pas encore débloqué";
+    }
+    zone.appendChild(ligne);
+  });
+}
+async function verifierMinis(session) {
+  if (DEMO) { dessinerMinis([]); return; }
+  try {
+    const d = await appelServeur({ action: "miniEtat", id: session.id, code: session.code });
+    dessinerMinis(d.ok ? d.minis : []);
+  } catch { dessinerMinis([]); $("liste-minis").insertAdjacentHTML("beforeend", '<span class="doux" style="font-size:.85rem">Connexion impossible pour l\'instant : recharge la page.</span>'); }
+}
+
 function ouvrir(session, serveur) {
   local.ecrire("pyclasse:session", session);
   if (serveur) { ACCES.sync(serveur); ACCES.reinit(serveur, session.id); }
@@ -307,6 +356,7 @@ function ouvrir(session, serveur) {
     }).catch(() => {});
   }
   verifierEval(session);
+  verifierMinis(session);
 }
 
 function deconnecter(message) {

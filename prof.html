@@ -435,9 +435,36 @@ table.sans-clic tbody tr:hover td { background: none; }
     <!-- Éval chapitre : mini-tests de fin de chapitre -->
     <section class="vue" id="vue-minis" hidden>
       <div class="panneau">
-        <h2>Mini-tests de chapitre</h2>
-        <p class="sous">Cinq mini-tests de 10 minutes (chapitres 4 à 8), notés sur 10. Pour vous faire une idée, choisissez un mini-test et une version : vous voyez les questions comme l'élève, vous pouvez écrire et vérifier du code, afficher les solutions et corriger la copie. Rien n'est enregistré. Le déblocage élève par élève et les notes arrivent après la validation des sujets.</p>
-        <div id="ap-zone"></div>
+        <h2>Éval chapitre</h2>
+        <p class="sous">Un mini-test de 10 minutes (5 questions, noté sur 10) après chaque chapitre, du 4 au 8. Il reste fermé pour un élève tant que vous ne l'avez pas débloqué.</p>
+        <div class="filtres" id="mn-vues" role="group" aria-label="Affichage">
+          <button type="button" class="puce" data-mnvue="suivi" aria-pressed="true">Déblocage</button>
+          <button type="button" class="puce" data-mnvue="notes" aria-pressed="false">Notes</button>
+          <button type="button" class="puce" data-mnvue="apercu" aria-pressed="false">Voir et essayer les sujets</button>
+        </div>
+
+        <div id="mn-suivi" style="margin-top:1rem">
+          <div class="filtres" id="mn-chapitres" role="group" aria-label="Chapitre"></div>
+          <p class="sous" id="mn-resume" style="margin:.7rem 0 .5rem"></p>
+          <div class="actions-mn" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.6rem">
+            <button type="button" class="bouton plein" id="mn-finis"></button>
+            <button type="button" class="bouton" id="mn-ouvrir-sel">Débloquer la sélection</button>
+            <button type="button" class="bouton" id="mn-fermer-sel">Refermer la sélection</button>
+          </div>
+          <div class="defile"><table class="donnees sans-clic" id="t-minis"></table></div>
+          <p class="ac-message" id="mn-msg" role="status" aria-live="polite"></p>
+        </div>
+
+        <div id="mn-notes" style="margin-top:1rem" hidden>
+          <p class="sous">Chaque mini-test est noté sur 10. La moyenne porte sur les mini-tests rendus.</p>
+          <div class="defile"><table class="donnees sans-clic" id="t-minis-notes"></table></div>
+          <p style="margin:.6rem 0 0"><button type="button" class="bouton" id="mn-csv">Exporter en CSV</button></p>
+        </div>
+
+        <div id="mn-apercu" style="margin-top:1rem" hidden>
+          <p class="sous">Choisissez un mini-test et une version : vous voyez les questions comme l'élève, vous pouvez écrire et vérifier du code, afficher les solutions et corriger la copie. Rien n'est enregistré.</p>
+          <div id="ap-zone"></div>
+        </div>
       </div>
     </section>
 
@@ -509,9 +536,9 @@ table.sans-clic tbody tr:hover td { background: none; }
 <script src="ms.js?v=20261102b"></script>
 <script src="exercices.js?v=20261102c"></script>
 <script src="defis.js?v=20261106a"></script>
-<script src="evaluations.js?v=20261205b"></script>
+<script src="evaluations.js?v=20261205c"></script>
 <script src="verif.js?v=20261014d"></script>
-<script src="apercu-mini.js?v=20261205b"></script>
+<script src="apercu-mini.js?v=20261205c"></script>
 <script>window.PARCOURS_PYTHON = window.PARCOURS;</script>
 <script src="algorigrammes.js?v=20261014d"></script>
 <script src="schema.js?v=20261014d"></script>
@@ -787,6 +814,7 @@ function toutDessiner() {
   if (ELEVE_FICHE) dessinerFiche(liste);
   dessinerEvaluation(liste);
   if (ETAT_PROF) dessinerAccesFinis();
+  if (!$("vue-minis").hidden) montrerMinis();
 }
 
 function chiffre(val, lib, unite) {
@@ -1204,7 +1232,7 @@ function dessinerEvaluation(liste) {
   const ouvertes = (BRUT.evaluations && BRUT.evaluations.ouvertes) || {};
   const ouverte = Object.values(ouvertes)[0] || null;
   if (!EVAL_CHOISIE) {
-    const avecDonnees = ((BRUT.evaluations && BRUT.evaluations.lignes) || []).map(l => l[2]);
+    const avecDonnees = ((BRUT.evaluations && BRUT.evaluations.lignes) || []).map(l => l[2]).filter(id => LISTE_EVALS.some(e => e.id === id));
     EVAL_CHOISIE = ouverte || avecDonnees[avecDonnees.length - 1] || (LISTE_EVALS[0] && LISTE_EVALS[0].id) || null;
   }
   sel.innerHTML = "";
@@ -1883,14 +1911,188 @@ function dessinerAccesFinis() {
   });
 }
 
-/* ---------------- Éval chapitre : aperçu des mini-tests ---------------- */
-let APERCU_MINIS = null;
-function montrerMinis() {
-  if (APERCU_MINIS) return;
-  if (DEMO) { $("ap-zone").textContent = "L'aperçu des mini-tests n'est pas disponible en démonstration : il faut être connecté au script Google."; return; }
-  if (!LISTE_MINIS.length || !window.ApercuMini) { $("ap-zone").textContent = "Aucun mini-test n'est installé sur le site."; return; }
-  APERCU_MINIS = ApercuMini.monter($("ap-zone"), { liste: LISTE_MINIS, questions: questionsEval });
+/* ---------------- Éval chapitre : déblocage, notes, aperçu des mini-tests ---------------- */
+const CHAPITRES_MINIS = [4, 5, 6, 7, 8];
+let MINI_VUE = "suivi", MINI_CHAP = 4, APERCU_MINIS = null;
+const MINI_SEL = new Set();
+const idMini = n => "mini" + n;
+const exosChapitre = n => { const m = (window.PARCOURS || [])[n - 1]; return m ? m.exercices.map(x => x.id) : []; };
+const libMini = { ferme: "Pas débloqué", ouvert: "Débloqué", encours: "En cours", bloque: "Bloqué", rendu: "Rendu" };
+
+/* Pour chaque élève et chaque mini-test : débloqué ou non, commencé, rendu, note sur 10, incidents. */
+function etatsMinis() {
+  const res = {};
+  const lignes = ((BRUT.evaluations && BRUT.evaluations.lignes) || []).filter(l => /^mini\d$/.test(l[2])).sort((a, b) => a[0] - b[0]);
+  lignes.forEach(([t, id, ev, type, contenu]) => {
+    const e = ((res[id] = res[id] || {})[ev] = res[id][ev] || { ouvert: false, debut: null, rendu: false, note: null, incidents: 0, dernierI: 0, dernierD: 0, verif: false });
+    if (type === "ouverture") e.ouvert = true;
+    else if (type === "fermeture") e.ouvert = false;
+    else if (type === "debut" && !e.debut) e.debut = t;
+    else if (type === "incident") { e.incidents++; e.dernierI = Math.max(e.dernierI, t); }
+    else if (type === "deblocage") e.dernierD = Math.max(e.dernierD, t);
+    else if (type === "verif") e.verif = true;
+    else if (type === "rendu") {
+      e.rendu = true;
+      try { const c = JSON.parse(contenu); e.note = typeof c.note === "number" ? c.note : (typeof c.note20 === "number" ? c.note20 : null); } catch {}
+    }
+  });
+  return res;
 }
+function statutMini(e) {
+  if (!e) return "ferme";
+  if (e.rendu) return "rendu";
+  if (e.debut) return e.dernierI > e.dernierD ? "bloque" : "encours";
+  return e.ouvert ? "ouvert" : "ferme";
+}
+const note10 = n => n === null || n === undefined ? "" : String(n).replace(".", ",");
+
+function lignesMinis() {
+  const reussis = {};
+  BRUT.essais.forEach(r => { if (r[3]) (reussis[r[1]] = reussis[r[1]] || new Set()).add(r[2]); });
+  const etats = etatsMinis();
+  return BRUT.eleves.filter(e => CLASSE === "toutes" || e.classe === CLASSE)
+    .sort((a, b) => a.classe.localeCompare(b.classe, "fr") || nomComplet(a).localeCompare(nomComplet(b), "fr"))
+    .map(eleve => {
+      const fait = reussis[eleve.id] || new Set();
+      const exos = exosChapitre(MINI_CHAP);
+      const nbFaits = exos.filter(x => fait.has(x)).length;
+      const e = (etats[eleve.id] || {})[idMini(MINI_CHAP)];
+      return { eleve, nbFaits, nbExos: exos.length, fini: exos.length > 0 && nbFaits === exos.length, e, statut: statutMini(e), etats: etats[eleve.id] || {} };
+    });
+}
+
+function dessinerMinisSuivi() {
+  if (!BRUT || !$("t-minis")) return;
+  // Choix du chapitre
+  const ch = $("mn-chapitres");
+  ch.replaceChildren();
+  CHAPITRES_MINIS.forEach(n => {
+    const m = (window.PARCOURS || [])[n - 1];
+    const b = document.createElement("button"); b.type = "button"; b.className = "puce";
+    b.textContent = `Chapitre ${n}${m ? " : " + m.titre : ""}`;
+    b.setAttribute("aria-pressed", String(n === MINI_CHAP));
+    b.addEventListener("click", () => { MINI_CHAP = n; MINI_SEL.clear(); dessinerMinisSuivi(); });
+    ch.appendChild(b);
+  });
+  const lignes = lignesMinis();
+  const t = $("t-minis");
+  t.replaceChildren();
+  const nbFinis = lignes.filter(l => l.fini).length;
+  const aDebloquer = lignes.filter(l => l.fini && l.statut === "ferme");
+  const nbRendus = lignes.filter(l => l.statut === "rendu").length;
+  $("mn-resume").textContent = `${nbFinis} élève${nbFinis > 1 ? "s" : ""} sur ${lignes.length} ${nbFinis > 1 ? "ont" : "a"} fini le chapitre (tous les exercices réussis). ${nbRendus} mini-test${nbRendus > 1 ? "s" : ""} rendu${nbRendus > 1 ? "s" : ""}.`;
+  const bf = $("mn-finis");
+  bf.dataset.libelle = aDebloquer.length ? `Débloquer pour les ${aDebloquer.length} élève${aDebloquer.length > 1 ? "s" : ""} qui ont fini` : "Personne à débloquer parmi ceux qui ont fini";
+  bf.textContent = bf.dataset.libelle;
+  bf.disabled = !aDebloquer.length;
+  bf.onclick = () => confirmer("mn-finis", bf, bf.dataset.libelle, () => actionMini("ouvrir", aDebloquer.map(l => l.eleve.id)));
+  $("mn-ouvrir-sel").onclick = () => actionMini("ouvrir", [...MINI_SEL]);
+  $("mn-fermer-sel").onclick = () => actionMini("fermer", [...MINI_SEL]);
+  // Tableau
+  const tete = t.createTHead().insertRow();
+  const th0 = document.createElement("th"); const toutes = document.createElement("input"); toutes.type = "checkbox"; toutes.title = "Tout sélectionner"; toutes.setAttribute("aria-label", "Tout sélectionner");
+  toutes.checked = lignes.length > 0 && lignes.every(l => MINI_SEL.has(l.eleve.id));
+  toutes.addEventListener("change", () => { lignes.forEach(l => toutes.checked ? MINI_SEL.add(l.eleve.id) : MINI_SEL.delete(l.eleve.id)); dessinerMinisSuivi(); });
+  th0.appendChild(toutes); tete.appendChild(th0);
+  ["Élève", "Classe", `Chapitre ${MINI_CHAP}`, "Mini-test", "Note / 10", ""].forEach(x => { const th = document.createElement("th"); th.textContent = x; tete.appendChild(th); });
+  const corps = t.createTBody();
+  if (!lignes.length) { const td = corps.insertRow().insertCell(); td.colSpan = 7; td.className = "vide"; td.textContent = "Aucun élève."; return; }
+  lignes.forEach(l => {
+    const tr = corps.insertRow(); tr.style.cursor = "default";
+    const c0 = tr.insertCell(); const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = MINI_SEL.has(l.eleve.id); cb.setAttribute("aria-label", "Sélectionner " + nomComplet(l.eleve));
+    cb.addEventListener("change", () => { cb.checked ? MINI_SEL.add(l.eleve.id) : MINI_SEL.delete(l.eleve.id); });
+    c0.appendChild(cb);
+    tr.insertCell().textContent = nomComplet(l.eleve);
+    tr.insertCell().textContent = l.eleve.classe;
+    const cc = tr.insertCell();
+    cc.innerHTML = `<span class="cellule ${l.fini ? "c" + l.nbExos : "c" + Math.min(l.nbFaits, 3)}">${l.nbFaits}/${l.nbExos}</span>${l.fini ? " ✓ fini" : ""}`;
+    const cs = tr.insertCell(); cs.textContent = libMini[l.statut] + (l.e && l.e.incidents ? ` · ${l.e.incidents} incident${l.e.incidents > 1 ? "s" : ""}` : "");
+    cs.dataset.statut = l.statut;
+    tr.insertCell().textContent = l.statut === "rendu" ? note10(l.e.note) : "";
+    const ca = tr.insertCell();
+    if (l.statut === "ferme" || l.statut === "ouvert") {
+      const b = document.createElement("button"); b.type = "button"; b.className = "bouton"; b.dataset.eleve = l.eleve.id;
+      b.textContent = l.statut === "ferme" ? "Débloquer" : "Refermer";
+      b.addEventListener("click", () => actionMini(l.statut === "ferme" ? "ouvrir" : "fermer", [l.eleve.id]));
+      ca.appendChild(b);
+    }
+  });
+}
+async function actionMini(op, ids) {
+  if (!ids.length) { dire("mn-msg", "Cochez d'abord au moins un élève.", "ko"); return; }
+  dire("mn-msg", "Enregistrement…");
+  try {
+    let d;
+    if (DEMO) d = { ok: true, ajoutes: ids.map(id => [Date.now(), id, idMini(MINI_CHAP), op === "ouvrir" ? "ouverture" : "fermeture", ""]) };
+    else d = await appelProf({ action: "profMini", mini: idMini(MINI_CHAP), op, ids });
+    if (!d.ok) { dire("mn-msg", texteErreurProf(d.erreur), "ko"); return; }
+    BRUT.evaluations.lignes.push(...(d.ajoutes || []));
+    MINI_SEL.clear();
+    dessinerMinisSuivi();
+    const n = (d.ajoutes || []).length;
+    dire("mn-msg", n ? `Mini-test du chapitre ${MINI_CHAP} ${op === "ouvrir" ? "débloqué" : "refermé"} pour ${n} élève${n > 1 ? "s" : ""} (${heureCourte()}).` : "Rien à changer : les élèves choisis étaient déjà dans cet état.", "ok");
+  } catch { dire("mn-msg", "Le script ne répond pas. Vérifiez la connexion, puis réessayez.", "ko"); }
+}
+
+function dessinerMinisNotes() {
+  const t = $("t-minis-notes");
+  t.replaceChildren();
+  if (!BRUT) return;
+  const etats = etatsMinis();
+  const eleves = BRUT.eleves.filter(e => CLASSE === "toutes" || e.classe === CLASSE)
+    .sort((a, b) => a.classe.localeCompare(b.classe, "fr") || nomComplet(a).localeCompare(nomComplet(b), "fr"));
+  const tete = t.createTHead().insertRow();
+  ["Élève", "Classe", ...CHAPITRES_MINIS.map(n => `Mini ${n}`), "Rendus", "Moyenne / 10"].forEach(x => { const th = document.createElement("th"); th.textContent = x; tete.appendChild(th); });
+  const corps = t.createTBody();
+  eleves.forEach(eleve => {
+    const tr = corps.insertRow(); tr.style.cursor = "default";
+    tr.insertCell().textContent = nomComplet(eleve);
+    tr.insertCell().textContent = eleve.classe;
+    const notes = [];
+    CHAPITRES_MINIS.forEach(n => {
+      const e = (etats[eleve.id] || {})[idMini(n)];
+      const st = statutMini(e);
+      const td = tr.insertCell();
+      if (st === "rendu" && e.note !== null) { td.textContent = note10(e.note); notes.push(e.note); }
+      else td.textContent = st === "encours" || st === "bloque" ? "…" : "";
+    });
+    tr.insertCell().textContent = `${notes.length} / ${CHAPITRES_MINIS.length}`;
+    const moy = notes.length ? Math.round(notes.reduce((a, x) => a + x, 0) / notes.length * 100) / 100 : null;
+    const tm = tr.insertCell(); tm.textContent = moy === null ? "" : note10(moy); tm.style.fontWeight = "700";
+  });
+  if (!eleves.length) { const td = corps.insertRow().insertCell(); td.colSpan = 9; td.className = "vide"; td.textContent = "Aucun élève."; }
+}
+$("mn-csv").addEventListener("click", () => {
+  if (!BRUT) return;
+  const etats = etatsMinis();
+  const echap = v => { const s = String(v ?? ""); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const entete = ["identifiant", "classe", "prenom", "nom", ...CHAPITRES_MINIS.map(n => "mini" + n + "_sur_10"), "moyenne_sur_10"];
+  const lignes = BRUT.eleves.filter(e => CLASSE === "toutes" || e.classe === CLASSE).map(eleve => {
+    const notes = CHAPITRES_MINIS.map(n => { const e = (etats[eleve.id] || {})[idMini(n)]; return e && e.rendu && e.note !== null ? e.note : null; });
+    const vues = notes.filter(x => x !== null);
+    return [eleve.id, eleve.classe, eleve.prenom, eleve.nom, ...notes.map(x => x === null ? "" : note10(x)), vues.length ? note10(Math.round(vues.reduce((a, x) => a + x, 0) / vues.length * 100) / 100) : ""];
+  });
+  const csv = "﻿" + [entete, ...lignes].map(l => l.map(echap).join(";")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = `mini-tests-${CLASSE === "toutes" ? "toutes-classes" : CLASSE.replace(/\s+/g, "-")}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+});
+
+function montrerVueMini(v) {
+  MINI_VUE = v;
+  document.querySelectorAll("#mn-vues .puce").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mnvue === v)));
+  $("mn-suivi").hidden = v !== "suivi"; $("mn-notes").hidden = v !== "notes"; $("mn-apercu").hidden = v !== "apercu";
+  if (v === "suivi") dessinerMinisSuivi();
+  if (v === "notes") dessinerMinisNotes();
+  if (v === "apercu" && !APERCU_MINIS) {
+    if (DEMO) { $("ap-zone").textContent = "L'aperçu des sujets n'est pas disponible en démonstration : il faut être connecté au script Google."; return; }
+    if (!LISTE_MINIS.length || !window.ApercuMini) { $("ap-zone").textContent = "Aucun mini-test n'est installé sur le site."; return; }
+    APERCU_MINIS = ApercuMini.monter($("ap-zone"), { liste: LISTE_MINIS, questions: questionsEval });
+  }
+}
+document.querySelectorAll("#mn-vues .puce").forEach(b => b.addEventListener("click", () => montrerVueMini(b.dataset.mnvue)));
+function montrerMinis() { montrerVueMini(MINI_VUE); }
 
 /* ---------------- Onglets ---------------- */
 function montrerVue(v) {
