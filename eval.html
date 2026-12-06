@@ -555,7 +555,7 @@ $("b-commencer").addEventListener("click", async () => {
         S.questions = tirerQuestions(await dechiffrer(S.meta, d.cle));
       }
     } catch (e) {
-      csErr.textContent = e.message === "fermee" ? "L'évaluation vient d'être fermée par ton professeur."
+      csErr.textContent = e.message === "fermee" ? "L'évaluation est fermée : ton professeur l'a fermée, ou une heure s'est écoulée depuis son ouverture. Demande-lui de la rouvrir."
         : e.message === "expire" ? "Le temps de cette évaluation est écoulé. Préviens ton professeur."
         : "Impossible de démarrer : vérifie la connexion puis réessaie.";
       csErr.hidden = false;

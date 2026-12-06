@@ -472,7 +472,7 @@ table.sans-clic tbody tr:hover td { background: none; }
     <section class="vue" id="vue-acces" hidden>
       <div class="panneau">
         <h2>Évaluations</h2>
-        <p class="sous">Une évaluation ne peut être commencée que dans les classes pour lesquelles elle est ouverte (ou par un élève à qui vous l'avez ouverte seul, dans sa fiche). Les <strong>bilans</strong> s'ouvrent de la même façon : ce sont des entraînements, sans plein écran ni blocage, dont la note ne compte pas. Un élève peut <strong>refaire un bilan</strong> autant de fois qu'il veut tant que vous le laissez ouvert (nouveau tirage des questions ; seule la note du dernier essai est gardée) : fermez-le quand vous voulez arrêter les essais. Fermer ne coupe pas les élèves qui composent déjà : ils peuvent rendre leur copie, mais personne ne peut plus commencer.</p>
+        <p class="sous">Une évaluation <strong>se referme toute seule une heure après son ouverture</strong> : un élève qui l'a déjà commencée peut la terminer, mais personne ne peut plus la commencer (rouvrez-la pour une nouvelle heure). Une évaluation ne peut être commencée que dans les classes pour lesquelles elle est ouverte (ou par un élève à qui vous l'avez ouverte seul, dans sa fiche). Les <strong>bilans</strong> s'ouvrent de la même façon : ce sont des entraînements, sans plein écran ni blocage, dont la note ne compte pas. Un élève peut <strong>refaire un bilan</strong> autant de fois qu'il veut tant que vous le laissez ouvert (nouveau tirage des questions ; seule la note du dernier essai est gardée) : fermez-le quand vous voulez arrêter les essais. Fermer ne coupe pas les élèves qui composent déjà : ils peuvent rendre leur copie, mais personne ne peut plus commencer.</p>
         <div class="ac-code" id="ac-code">
           <label for="ac-code-saisie">Code de déblocage <small>(que vous tapez sur le poste d'un élève bloqué ; ne le donnez pas aux élèves)</small></label>
           <div class="ac-ligne">
@@ -1521,6 +1521,12 @@ async function actionEval(op, classes, evaluation) {
     dire("ac-msg-eval", op === "ouvrir" ? `« ${titreEval(evaluation)} » est ouverte pour : ${qui}. (${heureCourte()})` : `Évaluation fermée pour : ${qui}. (${heureCourte()})`, "ok");
   } catch { dire("ac-msg-eval", "Le script ne répond pas. Vérifiez la connexion, puis réessayez.", "ko"); }
 }
+/** « · jusqu'à 14:30 » pour une ouverture dont le serveur connaît l'heure (clé « c:<classe> » ou « p:<élève> »). */
+function heureFermeture(cle) {
+  const t = ETAT_PROF && ETAT_PROF.ouvertesT && ETAT_PROF.ouvertesT[cle];
+  if (!t) return "";
+  return " · jusqu'à " + new Date(t + (ETAT_PROF.delaiOuvertureMin || 60) * 60000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+}
 function dessinerAccesEval() {
   const t = $("t-ac-eval");
   t.replaceChildren();
@@ -1543,7 +1549,7 @@ function dessinerAccesEval() {
     const ouvrables = classes.filter(cl => ouvertes[cl]);
     pastille.className = "ev-ouverte" + (ouvrables.length ? "" : " ev-fermee");
     if (cle === "*") pastille.textContent = ouvrables.length ? `Ouverte pour ${ouvrables.length} classe${ouvrables.length > 1 ? "s" : ""} sur ${classes.length}` : "Fermée partout";
-    else pastille.textContent = ouverteId ? "Ouverte : " + titreEval(ouverteId) : "Fermée";
+    else pastille.textContent = ouverteId ? "Ouverte : " + titreEval(ouverteId) + heureFermeture("c:" + cle) : "Fermée";
     pastille.style.marginLeft = "0";
     c2.appendChild(pastille);
     const c3 = tr.insertCell();
@@ -1767,7 +1773,7 @@ function dessinerEvalPerso() {
   if (!ids.length) { const td = corps.insertRow().insertCell(); td.colSpan = 4; td.className = "vide"; td.textContent = "Aucune évaluation ouverte pour un seul élève."; return; }
   ids.sort((a, b) => nomEleve(a).localeCompare(nomEleve(b), "fr")).forEach(id => {
     const e = BRUT.eleves.find(x => x.id === id), tr = corps.insertRow(); tr.dataset.eleve = id;
-    tr.insertCell().textContent = nomComplet(e); tr.insertCell().textContent = e.classe; tr.insertCell().textContent = titreEval(ETAT_PROF.evalPerso[id]);
+    tr.insertCell().textContent = nomComplet(e); tr.insertCell().textContent = e.classe; tr.insertCell().textContent = titreEval(ETAT_PROF.evalPerso[id]) + heureFermeture("p:" + id);
     const b = document.createElement("button"); b.type = "button"; b.className = "bouton"; b.textContent = "Fermer";
     b.addEventListener("click", () => confirmer("fermer-perso:" + id, b, "Fermer", () => actionEvalEleve("fermer", id, "", "ac-msg-eval")));
     tr.insertCell().appendChild(b);

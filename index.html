@@ -294,7 +294,7 @@ async function verifierEval(session) {
     if (ev && ev.rendu) {
       etatEval(`<strong></strong><span>${meta && meta.entrainement ? "Bilan terminé (il ne compte pas dans ta note)." : "Copie rendue."}</span>${ev.note != null ? `<span class="note">${String(ev.note).replace(".", ",")} / 20</span>` : ""}${meta && meta.entrainement ? '<a class="bouton plein" href="eval.html">Refaire le bilan</a>' : ""}`, "rendu");
     } else if (ev) {
-      etatEval(`<strong></strong><span>${meta ? meta.duree + " min · " + meta.nb + " questions · " : ""}Attends le signal de ton professeur.</span><a class="bouton plein" href="eval.html">${ev.debut ? "Reprendre" : "Commencer"} ${meta && meta.entrainement ? "le bilan" : "l'évaluation"}</a>`, "ouvert");
+      etatEval(`<strong></strong><span>${meta ? meta.duree + " min · " + meta.nb + " questions · " : ""}Attends le signal de ton professeur.${!ev.debut && d.ouvertJusqua ? " Elle se referme à " + new Date(d.ouvertJusqua).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + " si tu ne l'as pas commencée." : ""}</span><a class="bouton plein" href="eval.html">${ev.debut ? "Reprendre" : "Commencer"} ${meta && meta.entrainement ? "le bilan" : "l'évaluation"}</a>`, "ouvert");
     } else { etatEval(FERMEE, "ferme"); return; }
     $("etat-eval").querySelector("strong").textContent = titre;
   } catch {
