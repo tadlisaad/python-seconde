@@ -303,7 +303,7 @@ async function verifierEval(session) {
 }
 
 const TITRES_MINIS = { mini4: "Chapitre 4 : Demander", mini5: "Chapitre 5 : Décider", mini6: "Chapitre 6 : Plusieurs cas", mini7: "Chapitre 7 : Tant que", mini8: "Chapitre 8 : Fonctions" };
-function dessinerMinis(etats) {
+function dessinerMinis(etats, decalage) {
   const zone = $("liste-minis");
   zone.replaceChildren();
   Object.keys(TITRES_MINIS).forEach(id => {
@@ -318,11 +318,13 @@ function dessinerMinis(etats) {
       ligne.className = "mini-ligne rendu"; detail.textContent = "Mini-test rendu";
       if (e.note !== null && e.note !== undefined) { const n = document.createElement("span"); n.className = "note"; n.textContent = String(e.note).replace(".", ",") + " / 10"; ligne.appendChild(n); }
     } else if (e.ouvert || e.debut) {
-      ligne.className = "mini-ligne ouvert"; detail.textContent = e.debut ? "Commencé : reprends-le" : "Débloqué : tu peux le faire";
+      ligne.className = "mini-ligne ouvert";
+      const reste = e.ouvertJusqua ? Math.ceil((e.ouvertJusqua - (Date.now() + (decalage || 0))) / 60000) : 0;
+      detail.textContent = e.debut ? "Commencé : reprends-le" : "Débloqué : tu peux le faire" + (reste > 0 ? ` (il se referme dans ${reste} min si tu ne le commences pas)` : "");
       const a = document.createElement("a"); a.className = "bouton plein"; a.href = "mini.html?m=" + id; a.textContent = e.debut ? "Reprendre" : "Commencer";
       ligne.appendChild(a);
     } else {
-      ligne.className = "mini-ligne"; detail.textContent = "🔒 Pas encore débloqué";
+      ligne.className = "mini-ligne"; detail.textContent = e.ouvertJusqua ? "⌛ Déblocage expiré (il se referme au bout d'une heure) : demande à ton professeur de le rouvrir" : "🔒 Pas encore débloqué";
     }
     zone.appendChild(ligne);
   });
@@ -331,7 +333,7 @@ async function verifierMinis(session) {
   if (DEMO) { dessinerMinis([]); return; }
   try {
     const d = await appelServeur({ action: "miniEtat", id: session.id, code: session.code });
-    dessinerMinis(d.ok ? d.minis : []);
+    dessinerMinis(d.ok ? d.minis : [], d.ok ? d.maintenant - Date.now() : 0);
   } catch { dessinerMinis([]); $("liste-minis").insertAdjacentHTML("beforeend", '<span class="doux" style="font-size:.85rem">Connexion impossible pour l\'instant : recharge la page.</span>'); }
 }
 

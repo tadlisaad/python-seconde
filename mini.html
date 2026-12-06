@@ -237,6 +237,7 @@ pre.programme { font-size: 1rem; line-height: 1.6; }
       <li>Dans la dernière question, tu peux <strong>vérifier ton programme une seule fois</strong> avec les tests, avant de rendre.</li>
       <li>À la fin, tu vois ta note sur 10 et la correction de chaque question.</li>
     </ul>
+    <p class="doux" id="cs-delai" hidden></p>
     <p class="chargement" id="cs-python">Préparation de Python…</p>
     <div class="erreur" id="cs-erreur" hidden></div>
     <button class="bouton plein grand" id="b-commencer" type="button" disabled>Commencer le mini-test</button>
@@ -510,11 +511,15 @@ async function charger() {
     S.meta = (window.EVALUATIONS || []).find(e => e.id === m.id);
     if (!S.meta) return info("Page à mettre à jour", "Ce mini-test n'est pas encore sur le site. Préviens ton professeur.");
     if (m.rendu) return info("Mini-test déjà rendu", m.note !== null && m.note !== undefined ? `Tu as déjà rendu ta copie. Ta note : ${virgule(m.note)} / 10.` : "Tu as déjà rendu ta copie pour ce mini-test.", true);
+    if (!m.debut && !m.ouvert && m.ouvertJusqua) return info("Déblocage expiré", `Bonjour ${d.prenom}. Le déblocage de « ${S.meta.titre} » a expiré : il se referme une heure après avoir été ouvert. Demande à ton professeur de le rouvrir, puis clique sur Réessayer.`, true);
     if (!m.debut && !m.ouvert) return info("Mini-test pas encore débloqué", `Bonjour ${d.prenom}. Ton professeur ne t'a pas encore débloqué « ${S.meta.titre} ». Tu peux le faire quand il l'aura ouvert pour toi : reviens ici et clique sur Réessayer.`, true);
     if (m.expire || (m.debut && !m.cle)) return info("Temps écoulé", "Le temps de ce mini-test est écoulé, ou ta copie ne peut plus être ouverte. Préviens ton professeur.", true);
     // La clé n'est envoyée qu'une fois le mini-test commencé : avant, il n'y a aucune question dans la page.
     S.questions = m.cle ? tirerQuestions(await dechiffrer(S.meta, m.cle)) : [];
     S.debut = m.debut;
+    const delai = $("cs-delai");
+    delai.hidden = !(m.ouvert && !m.debut && m.ouvertJusqua);
+    if (!delai.hidden) delai.textContent = "Ce mini-test se referme à " + new Date(m.ouvertJusqua).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + " si tu ne l'as pas commencé avant.";
     const l = local.lire(cleLocale(), {});
     const sv = m.reponses && m.reponses.version === S.meta.iv ? m.reponses : {};
     const enLocal = l.version === S.meta.iv ? l : {};
@@ -605,7 +610,7 @@ $("b-commencer").addEventListener("click", async () => {
         S.questions = tirerQuestions(await dechiffrer(S.meta, d.cle));
       }
     } catch (e) {
-      csErr.textContent = e.message === "fermee" ? "Ton professeur n'a pas (ou plus) débloqué ce mini-test pour toi."
+      csErr.textContent = e.message === "fermee" ? "Ce mini-test n'est pas (ou plus) débloqué pour toi : il se referme une heure après son déblocage. Demande à ton professeur de le rouvrir."
         : e.message === "expire" ? "Le temps de ce mini-test est écoulé. Préviens ton professeur."
         : "Impossible de démarrer : vérifie la connexion puis réessaie.";
       csErr.hidden = false;

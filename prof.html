@@ -436,7 +436,7 @@ table.sans-clic tbody tr:hover td { background: none; }
     <section class="vue" id="vue-minis" hidden>
       <div class="panneau">
         <h2>Éval chapitre</h2>
-        <p class="sous">Un mini-test de 10 minutes (5 questions, noté sur 10) après chaque chapitre, du 4 au 8. Il reste fermé pour un élève tant que vous ne l'avez pas débloqué.</p>
+        <p class="sous">Un mini-test de 10 minutes (5 questions, noté sur 10) après chaque chapitre, du 4 au 8. Il reste fermé pour un élève tant que vous ne l'avez pas débloqué, et <strong>se referme tout seul une heure après son déblocage</strong> si l'élève ne l'a pas commencé (vous pouvez le débloquer de nouveau).</p>
         <div class="filtres" id="mn-vues" role="group" aria-label="Affichage">
           <button type="button" class="puce" data-mnvue="suivi" aria-pressed="true">Déblocage</button>
           <button type="button" class="puce" data-mnvue="notes" aria-pressed="false">Notes</button>
@@ -536,9 +536,9 @@ table.sans-clic tbody tr:hover td { background: none; }
 <script src="ms.js?v=20261102b"></script>
 <script src="exercices.js?v=20261102c"></script>
 <script src="defis.js?v=20261106a"></script>
-<script src="evaluations.js?v=20261205c"></script>
+<script src="evaluations.js?v=20261206a"></script>
 <script src="verif.js?v=20261014d"></script>
-<script src="apercu-mini.js?v=20261205c"></script>
+<script src="apercu-mini.js?v=20261206a"></script>
 <script>window.PARCOURS_PYTHON = window.PARCOURS;</script>
 <script src="algorigrammes.js?v=20261014d"></script>
 <script src="schema.js?v=20261014d"></script>
@@ -1917,16 +1917,17 @@ let MINI_VUE = "suivi", MINI_CHAP = 4, APERCU_MINIS = null;
 const MINI_SEL = new Set();
 const idMini = n => "mini" + n;
 const exosChapitre = n => { const m = (window.PARCOURS || [])[n - 1]; return m ? m.exercices.map(x => x.id) : []; };
-const libMini = { ferme: "Pas débloqué", ouvert: "Débloqué", encours: "En cours", bloque: "Bloqué", rendu: "Rendu" };
+const libMini = { ferme: "Pas débloqué", expire: "Déblocage expiré", ouvert: "Débloqué", encours: "En cours", bloque: "Bloqué", rendu: "Rendu" };
+const DELAI_MINI = 3600000;   // un mini-test débloqué se referme tout seul s'il n'est pas commencé dans l'heure
 
 /* Pour chaque élève et chaque mini-test : débloqué ou non, commencé, rendu, note sur 10, incidents. */
 function etatsMinis() {
   const res = {};
   const lignes = ((BRUT.evaluations && BRUT.evaluations.lignes) || []).filter(l => /^mini\d$/.test(l[2])).sort((a, b) => a[0] - b[0]);
   lignes.forEach(([t, id, ev, type, contenu]) => {
-    const e = ((res[id] = res[id] || {})[ev] = res[id][ev] || { ouvert: false, debut: null, rendu: false, note: null, incidents: 0, dernierI: 0, dernierD: 0, verif: false });
-    if (type === "ouverture") e.ouvert = true;
-    else if (type === "fermeture") e.ouvert = false;
+    const e = ((res[id] = res[id] || {})[ev] = res[id][ev] || { ouvert: false, ouvertT: 0, debut: null, rendu: false, note: null, incidents: 0, dernierI: 0, dernierD: 0, verif: false });
+    if (type === "ouverture") { e.ouvert = true; e.ouvertT = t; }
+    else if (type === "fermeture") { e.ouvert = false; e.ouvertT = 0; }
     else if (type === "debut" && !e.debut) e.debut = t;
     else if (type === "incident") { e.incidents++; e.dernierI = Math.max(e.dernierI, t); }
     else if (type === "deblocage") e.dernierD = Math.max(e.dernierD, t);
@@ -1942,7 +1943,8 @@ function statutMini(e) {
   if (!e) return "ferme";
   if (e.rendu) return "rendu";
   if (e.debut) return e.dernierI > e.dernierD ? "bloque" : "encours";
-  return e.ouvert ? "ouvert" : "ferme";
+  if (!e.ouvert) return "ferme";
+  return Date.now() - e.ouvertT >= DELAI_MINI ? "expire" : "ouvert";
 }
 const note10 = n => n === null || n === undefined ? "" : String(n).replace(".", ",");
 
@@ -1978,7 +1980,7 @@ function dessinerMinisSuivi() {
   const t = $("t-minis");
   t.replaceChildren();
   const nbFinis = lignes.filter(l => l.fini).length;
-  const aDebloquer = lignes.filter(l => l.fini && l.statut === "ferme");
+  const aDebloquer = lignes.filter(l => l.fini && (l.statut === "ferme" || l.statut === "expire"));
   const nbRendus = lignes.filter(l => l.statut === "rendu").length;
   $("mn-resume").textContent = `${nbFinis} élève${nbFinis > 1 ? "s" : ""} sur ${lignes.length} ${nbFinis > 1 ? "ont" : "a"} fini le chapitre (tous les exercices réussis). ${nbRendus} mini-test${nbRendus > 1 ? "s" : ""} rendu${nbRendus > 1 ? "s" : ""}.`;
   const bf = $("mn-finis");
@@ -2006,14 +2008,15 @@ function dessinerMinisSuivi() {
     tr.insertCell().textContent = l.eleve.classe;
     const cc = tr.insertCell();
     cc.innerHTML = `<span class="cellule ${l.fini ? "c" + l.nbExos : "c" + Math.min(l.nbFaits, 3)}">${l.nbFaits}/${l.nbExos}</span>${l.fini ? " ✓ fini" : ""}`;
-    const cs = tr.insertCell(); cs.textContent = libMini[l.statut] + (l.e && l.e.incidents ? ` · ${l.e.incidents} incident${l.e.incidents > 1 ? "s" : ""}` : "");
+    const cs = tr.insertCell(); cs.textContent = libMini[l.statut] + (l.statut === "ouvert" ? " · jusqu'à " + new Date(l.e.ouvertT + DELAI_MINI).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "") + (l.e && l.e.incidents ? ` · ${l.e.incidents} incident${l.e.incidents > 1 ? "s" : ""}` : "");
     cs.dataset.statut = l.statut;
     tr.insertCell().textContent = l.statut === "rendu" ? note10(l.e.note) : "";
     const ca = tr.insertCell();
-    if (l.statut === "ferme" || l.statut === "ouvert") {
+    if (l.statut === "ferme" || l.statut === "expire" || l.statut === "ouvert") {
       const b = document.createElement("button"); b.type = "button"; b.className = "bouton"; b.dataset.eleve = l.eleve.id;
-      b.textContent = l.statut === "ferme" ? "Débloquer" : "Refermer";
-      b.addEventListener("click", () => actionMini(l.statut === "ferme" ? "ouvrir" : "fermer", [l.eleve.id]));
+      const debloquer = l.statut !== "ouvert";
+      b.textContent = debloquer ? "Débloquer" : "Refermer";
+      b.addEventListener("click", () => actionMini(debloquer ? "ouvrir" : "fermer", [l.eleve.id]));
       ca.appendChild(b);
     }
   });
