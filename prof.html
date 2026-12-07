@@ -2051,35 +2051,30 @@ function dessinerMinisNotes() {
   const eleves = BRUT.eleves.filter(e => CLASSE === "toutes" || e.classe === CLASSE)
     .sort((a, b) => a.classe.localeCompare(b.classe, "fr") || nomComplet(a).localeCompare(nomComplet(b), "fr"));
   const tete = t.createTHead().insertRow();
-  ["Élève", "Classe", ...CHAPITRES_MINIS.map(n => `Mini ${n}`), "Rendus", "Moyenne / 10"].forEach(x => { const th = document.createElement("th"); th.textContent = x; tete.appendChild(th); });
+  ["Élève", "Classe", ...CHAPITRES_MINIS.map(n => `Mini ${n}`)].forEach(x => { const th = document.createElement("th"); th.textContent = x; tete.appendChild(th); });
   const corps = t.createTBody();
   eleves.forEach(eleve => {
     const tr = corps.insertRow(); tr.style.cursor = "default";
     tr.insertCell().textContent = nomComplet(eleve);
     tr.insertCell().textContent = eleve.classe;
-    const notes = [];
     CHAPITRES_MINIS.forEach(n => {
       const e = (etats[eleve.id] || {})[idMini(n)];
       const st = statutMini(e);
       const td = tr.insertCell();
-      if (st === "rendu" && e.note !== null) { td.textContent = note10(e.note); notes.push(e.note); }
+      if (st === "rendu" && e.note !== null) td.textContent = note10(e.note);
       else td.textContent = st === "encours" || st === "bloque" ? "…" : "";
     });
-    tr.insertCell().textContent = `${notes.length} / ${CHAPITRES_MINIS.length}`;
-    const moy = notes.length ? Math.round(notes.reduce((a, x) => a + x, 0) / notes.length * 100) / 100 : null;
-    const tm = tr.insertCell(); tm.textContent = moy === null ? "" : note10(moy); tm.style.fontWeight = "700";
   });
-  if (!eleves.length) { const td = corps.insertRow().insertCell(); td.colSpan = 9; td.className = "vide"; td.textContent = "Aucun élève."; }
+  if (!eleves.length) { const td = corps.insertRow().insertCell(); td.colSpan = 2 + CHAPITRES_MINIS.length; td.className = "vide"; td.textContent = "Aucun élève."; }
 }
 $("mn-csv").addEventListener("click", () => {
   if (!BRUT) return;
   const etats = etatsMinis();
   const echap = v => { const s = String(v ?? ""); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const entete = ["identifiant", "classe", "prenom", "nom", ...CHAPITRES_MINIS.map(n => "mini" + n + "_sur_10"), "moyenne_sur_10"];
+  const entete = ["identifiant", "classe", "prenom", "nom", ...CHAPITRES_MINIS.map(n => "mini" + n + "_sur_10")];
   const lignes = BRUT.eleves.filter(e => CLASSE === "toutes" || e.classe === CLASSE).map(eleve => {
     const notes = CHAPITRES_MINIS.map(n => { const e = (etats[eleve.id] || {})[idMini(n)]; return e && e.rendu && e.note !== null ? e.note : null; });
-    const vues = notes.filter(x => x !== null);
-    return [eleve.id, eleve.classe, eleve.prenom, eleve.nom, ...notes.map(x => x === null ? "" : note10(x)), vues.length ? note10(Math.round(vues.reduce((a, x) => a + x, 0) / vues.length * 100) / 100) : ""];
+    return [eleve.id, eleve.classe, eleve.prenom, eleve.nom, ...notes.map(x => x === null ? "" : note10(x))];
   });
   const csv = "﻿" + [entete, ...lignes].map(l => l.map(echap).join(";")).join("\r\n");
   const a = document.createElement("a");
