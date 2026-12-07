@@ -452,8 +452,8 @@ $("form-connexion").addEventListener("submit", async ev => {
   await charger();
 });
 $("b-reessayer").addEventListener("click", charger);
-// Élève déjà connecté avec Microsoft : on reprend directement, sans retaper quoi que ce soit.
-if (session && session.ms && URL_SERVEUR) { S.eleve = { id: session.id, code: session.code, ms: true }; charger(); }
+// Élève déjà connecté sur l'accueil (identifiant et code, ou Microsoft) : on reprend directement, sans retaper quoi que ce soit.
+if (session && session.id && session.code && URL_SERVEUR) { S.eleve = { id: session.id, code: session.code, ms: !!session.ms }; setTimeout(charger, 0); }   // après le chargement complet du script
 
 async function charger() {
   const err = $("erreur-connexion");
