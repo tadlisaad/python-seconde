@@ -447,6 +447,16 @@ table.sans-clic tbody tr:hover td { background: none; }
         <div id="bl-vide" class="rien-bloque" hidden>Personne n'est bloqué pour le moment.</div>
         <div class="defile"><table class="donnees sans-clic" id="t-bloques"></table></div>
       </div>
+      <div class="panneau">
+        <h2>Historique des blocages</h2>
+        <p class="sous">Chaque blocage terminé, avec le temps pendant lequel l'élève est resté bloqué (de sa sortie de la page jusqu'à son déblocage).</p>
+        <div class="filtres" id="bl-periode" role="group" aria-label="Période">
+          <button type="button" class="puce" data-periode="jour" aria-pressed="true">Aujourd'hui</button>
+          <button type="button" class="puce" data-periode="tout" aria-pressed="false">Tout l'historique</button>
+        </div>
+        <p class="sous" id="bl-bilan" style="margin:.7rem 0 .4rem"></p>
+        <div class="defile"><table class="donnees sans-clic" id="t-historique"></table></div>
+      </div>
     </section>
 
     <section class="vue" id="vue-minis" hidden>
@@ -1197,6 +1207,7 @@ async function chargerCodes() {
 const NOMS_INCIDENTS = { onglet: "Changement d'onglet ou de fenêtre", fenetre: "Sortie de la fenêtre", plein_ecran: "Sortie du plein écran", reprise: "Page rechargée ou rouverte" };
 /* ---------------- Élèves bloqués (évaluations et mini-tests) ---------------- */
 const BLOQUES_TITRE = document.title;
+let BLOQUES_PERIODE = "jour";
 const metaEval = id => (window.EVALUATIONS || []).find(e => e.id === id);
 /** Une épreuve est « en cours » si une évaluation est ouverte ou si un élève a commencé il y a moins de 100 min. */
 function epreuveEnCours() {
@@ -1225,8 +1236,62 @@ function elevesBloques() {
     .map(x => ({ ...x, eleve: eleves[x.id], meta: metaEval(x.ev) }))
     .sort((a, b) => a.dI - b.dI);
 }
+/** Blocages terminés : de la sortie de la page au déblocage (par le professeur ou avec son code) ou au rendu de la copie. */
+function historiqueBlocages() {
+  if (!BRUT || !BRUT.evaluations) return [];
+  const eleves = Object.fromEntries(BRUT.eleves.map(e => [e.id, e]));
+  const lignes = [...(BRUT.evaluations.lignes || [])].sort((a, b) => a[0] - b[0]);
+  const etat = {}, res = [];
+  lignes.forEach(([t, id, ev, type, contenu]) => {
+    if (!eleves[id] || !metaEval(ev) || metaEval(ev).entrainement) return;
+    const x = (etat[id + "|" + ev] = etat[id + "|" + ev] || { bloque: null });
+    if (type === "incident" && !x.bloque) {
+      let c = null; try { c = contenu ? JSON.parse(contenu) : null; } catch {}
+      x.bloque = { debut: t, type: c && c.type || "", question: c && c.question || null };
+    } else if ((type === "deblocage" || type === "rendu") && x.bloque) {
+      res.push({ id, ev, eleve: eleves[id], meta: metaEval(ev), debut: x.bloque.debut, fin: t, type: x.bloque.type, question: x.bloque.question,
+                 par: type === "rendu" ? "rendu" : contenu === "prof" ? "prof" : "code" });
+      x.bloque = null;
+    }
+  });
+  return res.sort((a, b) => b.fin - a.fin);
+}
+const dureeMin = ms => { const m = Math.round(ms / 60000); return m < 1 ? "moins d'1 min" : m + " min"; };
+function dessinerHistoriqueBlocages() {
+  const t = $("t-historique");
+  if (!t) return;
+  const debutJour = new Date(); debutJour.setHours(0, 0, 0, 0);
+  const tous = historiqueBlocages();
+  const liste = BLOQUES_PERIODE === "jour" ? tous.filter(x => x.debut >= debutJour.getTime()) : tous;
+  document.querySelectorAll("#bl-periode .puce").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.periode === BLOQUES_PERIODE)));
+  const total = liste.reduce((a, x) => a + (x.fin - x.debut), 0);
+  const maxi = liste.reduce((a, x) => Math.max(a, x.fin - x.debut), 0);
+  $("bl-bilan").textContent = liste.length
+    ? `${liste.length} blocage${liste.length > 1 ? "s" : ""} (${new Set(liste.map(x => x.id)).size} élève${new Set(liste.map(x => x.id)).size > 1 ? "s" : ""}) · durée moyenne ${dureeMin(total / liste.length)} · le plus long : ${dureeMin(maxi)}.`
+    : (BLOQUES_PERIODE === "jour" ? "Aucun blocage terminé aujourd'hui." : "Aucun blocage enregistré.");
+  t.replaceChildren();
+  if (!liste.length) return;
+  const tete = t.createTHead().insertRow();
+  ["Élève", "Évaluation", "Bloqué à", "Durée du blocage", "Cause", "Fin du blocage"].forEach(x => { const th = document.createElement("th"); th.textContent = x; tete.appendChild(th); });
+  const corps = t.createTBody();
+  const libPar = { prof: "Débloqué par le prof (tableau de bord)", code: "Débloqué avec le code (poste)", rendu: "Copie rendue" };
+  liste.forEach(x => {
+    const tr = corps.insertRow();
+    const c0 = tr.insertCell(); c0.textContent = nomComplet(x.eleve); c0.style.fontWeight = "700";
+    const sm = document.createElement("small"); sm.textContent = x.eleve.classe; sm.style.display = "block"; c0.appendChild(sm);
+    tr.insertCell().textContent = x.meta.titre;
+    tr.insertCell().textContent = x.debut >= debutJour.getTime() ? new Date(x.debut).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : dateHeure(x.debut);
+    const cd = tr.insertCell(); cd.textContent = dureeMin(x.fin - x.debut); cd.style.fontWeight = "700";
+    if (x.fin - x.debut >= 5 * 60000) cd.style.color = "var(--ko)";
+    tr.insertCell().textContent = (NOMS_INCIDENTS[x.type] || x.type || "Incident") + (x.question ? ` (question ${x.question})` : "");
+    tr.insertCell().textContent = libPar[x.par];
+  });
+}
+document.querySelectorAll("#bl-periode .puce").forEach(b => b.addEventListener("click", () => { BLOQUES_PERIODE = b.dataset.periode; dessinerHistoriqueBlocages(); }));
+
 function dessinerBloques() {
   if (!BRUT || !$("t-bloques")) return;
+  dessinerHistoriqueBlocages();
   const liste = elevesBloques();
   const n = liste.length;
   const badge = $("bl-badge");
