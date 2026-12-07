@@ -67,8 +67,9 @@ h1, h2 { font-family: var(--f-titre); line-height: 1.15; margin: 0; text-wrap: b
 .q-bouton small { color: var(--doux); font-variant-numeric: tabular-nums; }
 .q-bouton.repondu { border-color: var(--accent); }
 .q-bouton.repondu::after { content: "✓"; color: var(--accent); font-weight: 800; }
-.q-bouton.valide { opacity: .6; cursor: not-allowed; border-style: dashed; }
+.q-bouton.valide, .q-bouton.avenir { opacity: .6; cursor: not-allowed; border-style: dashed; }
 .q-bouton.valide::after { content: "🔒"; color: var(--doux); }
+.q-bouton.avenir { opacity: .45; }
 .q-bouton.valide.actif { background: var(--fond); color: inherit; }
 #q-fin { padding: 2rem 1rem; display: grid; gap: 1rem; justify-items: start; max-width: 40rem; }
 .q-bouton.actif { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -239,7 +240,7 @@ pre.programme { font-size: 1rem; line-height: 1.6; }
       <li>Tu peux <strong>ouvrir le cours</strong> (bouton « Cours » en haut) : celui du chapitre et ceux d'avant.</li>
       <li>Tu peux <strong>exécuter</strong> ton code autant que tu veux.</li>
       <li>Dans la dernière question, tu peux <strong>vérifier ton programme une seule fois</strong> avec les tests, avant de la valider.</li>
-      <li>Quand tu cliques sur <strong>Valider ma réponse</strong>, la question est <strong>verrouillée</strong> : tu ne pourras plus y revenir.</li>
+      <li>Les questions se font <strong>dans l'ordre</strong>. Quand tu cliques sur <strong>Valider ma réponse</strong>, tu passes à la suivante : tu ne peux <strong>ni revenir en arrière ni sauter</strong> une question.</li>
       <li>À la fin, tu vois ta note sur 10 et la correction de chaque question.</li>
     </ul>
     <p class="doux" id="cs-delai" hidden></p>
@@ -294,7 +295,7 @@ pre.programme { font-size: 1rem; line-height: 1.6; }
           <button class="bouton" id="b-suiv" type="button">Suivante →</button>
           <button class="bouton plein" id="b-valider" type="button">Valider ma réponse</button>
         </div>
-        <p class="doux" id="q-aide-valider">Quand tu valides ta réponse, tu ne peux plus revenir sur cette question.</p>
+        <p class="doux" id="q-aide-valider">Tu réponds aux questions dans l'ordre. Quand tu valides ta réponse, tu passes à la suivante : tu ne peux ni revenir en arrière ni sauter une question.</p>
         <div class="verif-zone" id="verif-zone" hidden></div>
         <div class="console" id="console" hidden>
           <div class="console-tete">Ce que ton programme affiche</div>
@@ -657,7 +658,7 @@ function demarrerEpreuve() {
   $("ep-titre").append(S.meta.titre);
   const sm = document.createElement("small"); sm.textContent = `${S.eleve.prenom} · ${S.eleve.classe}`; $("ep-titre").appendChild(sm);
   montrer("epreuve");
-  afficherQuestion(prochaineNonValidee(-1, 1));
+  afficherQuestion(premiereNonValidee());
   majSauve();
   envoyerFile();
   clearInterval(S.minuteur); clearInterval(S.sauveur);
@@ -694,9 +695,10 @@ function dessinerListe() {
     const b = document.createElement("button");
     b.type = "button";
     const verrou = !!S.valides[i];
-    b.className = "q-bouton" + (i === S.actuelle ? " actif" : "") + (verrou ? " valide" : estRepondu(i) ? " repondu" : "");
+    const avenir = !verrou && avecValidation() && i !== premiereNonValidee();   // questions pas encore atteintes : on ne peut pas les sauter
+    b.className = "q-bouton" + (i === S.actuelle ? " actif" : "") + (verrou ? " valide" : avenir ? " avenir" : estRepondu(i) ? " repondu" : "");
     b.innerHTML = `<span>Question ${i + 1}</span><small>${q.points} pts</small>`;
-    b.disabled = verrou;
+    b.disabled = verrou || avenir;
     b.addEventListener("click", () => afficherQuestion(i));
     nav.appendChild(b);
   });
@@ -711,8 +713,11 @@ function prochaineNonValidee(i, sens) {
   for (let k = i + sens; k >= 0 && k < S.questions.length; k += sens) if (!S.valides[k]) return k;
   return -1;
 }
+/** Première question non validée (celle à laquelle l'élève en est), ou -1 si tout est validé. */
+function premiereNonValidee() { return prochaineNonValidee(-1, 1); }
 function afficherQuestion(i) {
   if (i >= 0 && S.valides[i]) return;   // une question validée ne s'ouvre plus
+  if (i >= 0 && avecValidation() && i !== premiereNonValidee()) return;   // on ne saute pas de question
   S.actuelle = i;
   $("q-fin").hidden = i >= 0;
   $("q-contenu").hidden = i < 0;
@@ -749,8 +754,9 @@ function afficherQuestion(i) {
     if (qcm) dessinerChoix(q, i);
     else $("q-reponse").value = S.reponses[i] || "";
   }
+  $("b-prec").hidden = avecValidation();   // avec la validation, les questions se font dans l'ordre : ni retour, ni saut
   $("b-prec").disabled = prochaineNonValidee(i, -1) < 0;
-  $("b-suiv").hidden = prochaineNonValidee(i, 1) < 0;
+  $("b-suiv").hidden = avecValidation() || prochaineNonValidee(i, 1) < 0;
   $("b-valider").hidden = !avecValidation();
   $("q-aide-valider").hidden = !avecValidation();
   reinitialiserValidation();
@@ -781,8 +787,7 @@ function validerReponse() {
   S.modifie = false;
   sauverLocal();
   evenement("sauvegarde", contenuSauvegarde());
-  const k = prochaineNonValidee(i, 1) >= 0 ? prochaineNonValidee(i, 1) : prochaineNonValidee(i, -1);
-  afficherQuestion(k);
+  afficherQuestion(premiereNonValidee());
 }
 $("b-valider").addEventListener("click", validerReponse);
 $("b-rendre-fin").addEventListener("click", demanderRendu);
