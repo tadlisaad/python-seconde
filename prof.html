@@ -421,7 +421,9 @@ table.sans-clic tbody tr:hover td { background: none; }
       <div class="chiffres" id="ev-chiffres"></div>
       <div class="panneau">
         <h2>Copies</h2>
-        <p class="sous">Actualisé toutes les 30 secondes tant que cet onglet est ouvert. Cliquez sur un élève pour voir ses réponses et ses incidents.</p>
+        <p class="sous">Actualisé toutes les 30 secondes tant que cet onglet est ouvert. Cliquez sur un élève pour voir ses réponses et ses incidents. Un élève <strong>bloqué</strong> (sorti de la page) se débloque ici, sans taper de code sur son poste : il n'a plus qu'à cliquer sur « Reprendre l'évaluation ».</p>
+        <p style="margin:.4rem 0"><button type="button" class="bouton plein" id="ev-debloquer-tous" hidden></button></p>
+        <p class="ac-message" id="ev-msg" role="status" aria-live="polite"></p>
         <div class="defile"><table class="donnees" id="t-eval"></table></div>
       </div>
       <div class="panneau" id="ev-detail" hidden>
@@ -450,13 +452,14 @@ table.sans-clic tbody tr:hover td { background: none; }
             <button type="button" class="bouton plein" id="mn-finis"></button>
             <button type="button" class="bouton" id="mn-ouvrir-sel">Débloquer la sélection</button>
             <button type="button" class="bouton" id="mn-fermer-sel">Refermer la sélection</button>
+            <button type="button" class="bouton plein" id="mn-debloquer-postes" hidden></button>
           </div>
           <div class="defile"><table class="donnees sans-clic" id="t-minis"></table></div>
           <p class="ac-message" id="mn-msg" role="status" aria-live="polite"></p>
         </div>
 
         <div id="mn-notes" style="margin-top:1rem" hidden>
-          <p class="sous">Chaque mini-test est noté sur 10. La moyenne porte sur les mini-tests rendus.</p>
+          <p class="sous">Chaque mini-test est noté sur 10. Un mini-test non rendu reste vide.</p>
           <div class="defile"><table class="donnees sans-clic" id="t-minis-notes"></table></div>
           <p style="margin:.6rem 0 0"><button type="button" class="bouton" id="mn-csv">Exporter en CSV</button></p>
         </div>
@@ -1273,8 +1276,19 @@ function dessinerEvaluation(liste) {
     ...Array.from({ length: meta.nb }, (_, k) => ({ cle: "q" + k, titre: "Q" + (k + 1), valeur: x => { const d = detailQ(x.rendu, k); return d ? d.points : null; },
       rendu: (td, x) => { const d = detailQ(x.rendu, k); td.textContent = d ? String(d.points).replace(".", ",") + (d.v ? " " + d.v : "") : ""; if (d) { td.style.color = d.points === d.max ? "var(--ok)" : d.points === 0 ? "var(--ko)" : ""; td.title = d.v ? `version ${d.v}` : ""; } } })),
     { cle: "duree", titre: "Durée", valeur: x => x.debut ? ((x.rendu ? x.rendu.t : Date.now()) - x.debut) : null,
-      rendu: (td, x) => { td.textContent = x.debut ? `${Math.round(((x.rendu ? x.rendu.t : Date.now()) - x.debut) / 60000)} min` : ""; } }
+      rendu: (td, x) => { td.textContent = x.debut ? `${Math.round(((x.rendu ? x.rendu.t : Date.now()) - x.debut) / 60000)} min` : ""; } },
+    { cle: "poste", titre: "", rendu: (td, x) => {
+      if (x.statut !== "bloque") return;
+      const b = document.createElement("button"); b.type = "button"; b.className = "bouton"; b.textContent = "Débloquer"; b.dataset.eleve = x.s.id;
+      b.addEventListener("click", ev => { ev.stopPropagation(); debloquerPostes(meta.id, [x.s.id], "ev-msg"); });
+      td.appendChild(b);
+    } }
   ];
+  const bloques = etats.filter(x => x.statut === "bloque");
+  const bt = $("ev-debloquer-tous");
+  bt.hidden = !bloques.length;
+  bt.textContent = `Débloquer les ${bloques.length} élève${bloques.length > 1 ? "s" : ""} bloqué${bloques.length > 1 ? "s" : ""}`;
+  bt.onclick = () => debloquerPostes(meta.id, bloques.map(x => x.s.id), "ev-msg");
   tableTriable($("t-eval"), cols, etats, { cle: "statut", sens: "asc" }, x => { EVAL_ELEVE = x.s.id; dessinerDetailEval(etats, meta); $("ev-detail").scrollIntoView({ block: "start" }); });
   dessinerDetailEval(etats, meta);
 }
@@ -1994,6 +2008,11 @@ function dessinerMinisSuivi() {
   bf.textContent = bf.dataset.libelle;
   bf.disabled = !aDebloquer.length;
   bf.onclick = () => confirmer("mn-finis", bf, bf.dataset.libelle, () => actionMini("ouvrir", aDebloquer.map(l => l.eleve.id)));
+  const postes = lignes.filter(l => l.statut === "bloque");
+  const bp = $("mn-debloquer-postes");
+  bp.hidden = !postes.length;
+  bp.textContent = `Débloquer les ${postes.length} poste${postes.length > 1 ? "s" : ""} bloqué${postes.length > 1 ? "s" : ""} (élèves sortis de la page)`;
+  bp.onclick = () => debloquerPostes(idMini(MINI_CHAP), postes.map(l => l.eleve.id), "mn-msg");
   $("mn-ouvrir-sel").onclick = () => actionMini("ouvrir", [...MINI_SEL]);
   $("mn-fermer-sel").onclick = () => actionMini("fermer", [...MINI_SEL]);
   // Tableau
@@ -2018,6 +2037,12 @@ function dessinerMinisSuivi() {
     cs.dataset.statut = l.statut;
     tr.insertCell().textContent = l.statut === "rendu" ? note10(l.e.note) : "";
     const ca = tr.insertCell();
+    if (l.statut === "bloque") {
+      const b = document.createElement("button"); b.type = "button"; b.className = "bouton"; b.dataset.eleve = l.eleve.id; b.dataset.poste = "1";
+      b.textContent = "Débloquer le poste";
+      b.addEventListener("click", () => debloquerPostes(idMini(MINI_CHAP), [l.eleve.id], "mn-msg"));
+      ca.appendChild(b);
+    }
     if (l.statut === "ferme" || l.statut === "expire" || l.statut === "ouvert") {
       const b = document.createElement("button"); b.type = "button"; b.className = "bouton"; b.dataset.eleve = l.eleve.id;
       const debloquer = l.statut !== "ouvert";
@@ -2026,6 +2051,21 @@ function dessinerMinisSuivi() {
       ca.appendChild(b);
     }
   });
+}
+/* Débloque à distance des élèves bloqués (ils avaient quitté la page) : leur poste se débloque tout seul en quelques secondes. */
+async function debloquerPostes(evaluation, ids, msgId) {
+  if (!ids.length) return;
+  dire(msgId, "Déblocage…");
+  try {
+    let d;
+    if (DEMO) d = { ok: true, ajoutes: ids.map(id => [Date.now(), id, evaluation, "deblocage", "prof"]) };
+    else d = await appelProf({ action: "profDebloquerEleves", evaluation, ids });
+    if (!d.ok) { dire(msgId, texteErreurProf(d.erreur), "ko"); return; }
+    BRUT.evaluations.lignes.push(...(d.ajoutes || []));
+    const n = (d.ajoutes || []).length;
+    if (/^mini\d$/.test(evaluation)) dessinerMinisSuivi(); else dessinerEvaluation(calculer());
+    dire(msgId, n ? `${n} élève${n > 1 ? "s" : ""} débloqué${n > 1 ? "s" : ""} à ${heureCourte()} : sur son poste, il n'a plus qu'à cliquer sur « Reprendre l'évaluation » (quelques secondes).` : "Rien à débloquer : ces élèves ne sont plus bloqués.", n ? "ok" : "");
+  } catch { dire(msgId, "Le script ne répond pas. Vérifiez la connexion, puis réessayez.", "ko"); }
 }
 async function actionMini(op, ids) {
   if (!ids.length) { dire("mn-msg", "Cochez d'abord au moins un élève.", "ko"); return; }

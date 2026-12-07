@@ -318,11 +318,15 @@ pre.programme { font-size: 1rem; line-height: 1.6; }
 <div class="voile" id="verrou" hidden>
   <div class="carte" role="alertdialog" aria-labelledby="v-titre">
     <h1 id="v-titre">Mini-test bloqué</h1>
-    <p class="grand" id="v-texte">Tu as quitté la page du mini-test. Lève la main : ton professeur doit venir débloquer ton poste.</p>
-    <p class="doux">Tes réponses sont conservées. Le temps continue de s'écouler.</p>
-    <div class="champ"><label for="v-code">Code du professeur</label><input id="v-code" type="password" autocomplete="off" inputmode="numeric"></div>
-    <div class="erreur" id="v-erreur" hidden></div>
-    <button class="bouton plein" id="b-debloquer" type="button">Débloquer</button>
+    <p class="grand" id="v-texte">Tu as quitté la page du mini-test. Lève la main : ton professeur va te débloquer depuis son ordinateur.</p>
+    <p class="doux" id="v-attente">Ne ferme pas cette page : elle se débloquera toute seule. Tes réponses sont conservées. Le temps continue de s'écouler.</p>
+    <button class="bouton plein" id="b-reprendre" type="button" hidden>Reprendre l'évaluation</button>
+    <details id="v-secours" style="margin-top:1rem">
+      <summary class="doux" style="cursor:pointer">Débloquer avec le code du professeur</summary>
+      <div class="champ"><label for="v-code">Code du professeur</label><input id="v-code" type="password" autocomplete="off" inputmode="numeric"></div>
+      <div class="erreur" id="v-erreur" hidden></div>
+      <button class="bouton plein" id="b-debloquer" type="button">Débloquer</button>
+    </details>
   </div>
 </div>
 
@@ -934,12 +938,45 @@ function verrouiller(type, depuisServeur) {
   sauverLocal();
   const heure = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   $("v-texte").textContent = depuisServeur
-    ? "Ton mini-test a été bloqué. Lève la main : ton professeur doit venir débloquer ton poste."
-    : `Tu as quitté le mini-test à ${heure} (${NOMS_INCIDENTS[type] || type}). Lève la main : ton professeur doit venir débloquer ton poste.`;
+    ? "Ton mini-test a été bloqué. Lève la main : ton professeur va te débloquer depuis son ordinateur."
+    : `Tu as quitté le mini-test à ${heure} (${NOMS_INCIDENTS[type] || type}). Lève la main : ton professeur va te débloquer depuis son ordinateur.`;
   $("v-code").value = "";
   $("v-erreur").hidden = true;
+  $("v-secours").open = false;
+  $("v-attente").hidden = false; $("b-reprendre").hidden = true; $("v-secours").hidden = false;
   $("verrou").hidden = false;
+  surveillerDeblocage();
 }
+/* Poste bloqué : on demande régulièrement au serveur si le professeur l'a débloqué depuis son tableau de bord. */
+let sondeVerrou = null, sondeN = 0;
+function surveillerDeblocage() {
+  if (sondeVerrou || !URL_SERVEUR) return;
+  sondeN = 0;
+  const sonder = async () => {
+    if (!S.verrouille || S.termine) { clearInterval(sondeVerrou); sondeVerrou = null; return; }
+    try {
+      const d = await appelPost({ action: "verrouEtat", id: S.eleve.id, code: S.eleve.code, evaluation: S.meta.id, verifier: ++sondeN % 6 === 0 });
+      if (d.ok && d.verrouille === false && S.verrouille) deblocageProf();
+    } catch {}
+  };
+  sondeVerrou = setInterval(sonder, 4000);
+}
+/* Le professeur a débloqué : il faut un clic de l'élève pour revenir en plein écran (le navigateur l'exige). */
+function deblocageProf() {
+  clearInterval(sondeVerrou); sondeVerrou = null;
+  $("v-texte").textContent = "Ton professeur t'a débloqué.";
+  $("v-attente").hidden = true; $("v-secours").hidden = true;
+  $("b-reprendre").hidden = false;
+  $("b-reprendre").focus();
+}
+$("b-reprendre").addEventListener("click", async () => {
+  S.ignorerJusqua = Date.now() + 2500;
+  await pleinEcran();
+  S.verrouille = false;
+  S.ignorerJusqua = Date.now() + 1500;
+  $("verrou").hidden = true;
+  if (!document.fullscreenElement) { const ok = await pleinEcran(); if (!ok) verrouiller("plein_ecran"); }
+});
 document.addEventListener("visibilitychange", () => { if (document.hidden) incident("onglet"); });
 window.addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) incident(document.hidden ? "onglet" : "fenetre"); }, 300));
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) incident("plein_ecran"); });
@@ -963,6 +1000,7 @@ $("b-debloquer").addEventListener("click", async () => {
     const d = await appelPost({ action: "debloquer", id: S.eleve.id, code: S.eleve.code, evaluation: S.meta.id, cle });
     if (!d.ok) throw new Error(d.erreur);
     S.verrouille = false;
+    clearInterval(sondeVerrou); sondeVerrou = null;
     S.ignorerJusqua = Date.now() + 1500;
     $("verrou").hidden = true;
     if (!document.fullscreenElement) { const ok = await pleinEcran(); if (!ok) verrouiller("plein_ecran"); }
