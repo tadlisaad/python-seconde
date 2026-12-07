@@ -67,6 +67,10 @@ h1, h2 { font-family: var(--f-titre); line-height: 1.15; margin: 0; text-wrap: b
 .q-bouton small { color: var(--doux); font-variant-numeric: tabular-nums; }
 .q-bouton.repondu { border-color: var(--accent); }
 .q-bouton.repondu::after { content: "✓"; color: var(--accent); font-weight: 800; }
+.q-bouton.valide { opacity: .6; cursor: not-allowed; border-style: dashed; }
+.q-bouton.valide::after { content: "🔒"; color: var(--doux); }
+.q-bouton.valide.actif { background: var(--fond); color: inherit; }
+#q-fin { padding: 2rem 1rem; display: grid; gap: 1rem; justify-items: start; max-width: 40rem; }
 .q-bouton.actif { background: var(--accent); border-color: var(--accent); color: #fff; }
 .q-bouton.actif small, .q-bouton.actif::after { color: #fff; }
 #liste .bouton { margin-top: 1rem; }
@@ -202,7 +206,8 @@ pre.programme { font-size: 1rem; line-height: 1.6; }
       <li>Si tu quittes la page (autre onglet, autre fenêtre, touche <kbd>Échap</kbd>, rechargement), ton évaluation est <strong>bloquée</strong> et ton professeur est prévenu.</li>
       <li>Le copier-coller est désactivé.</li>
       <li>Tu peux <strong>exécuter</strong> ton code autant que tu veux. Tu ne sauras pas si ta réponse est juste : c'est ton professeur qui verra les résultats.</li>
-      <li>Tes réponses sont enregistrées au fur et à mesure. À la fin du temps, la copie est rendue automatiquement.</li>
+      <li>Tes réponses sont enregistrées au fur et à mesure. Quand tu cliques sur <strong>Valider ma réponse</strong>, la question est <strong>verrouillée</strong> : tu ne pourras plus y revenir.</li>
+      <li>À la fin du temps, la copie est rendue automatiquement (les réponses non validées comptent aussi).</li>
     </ul>
     <p class="chargement" id="cs-python">Préparation de Python…</p>
     <div class="erreur" id="cs-erreur" hidden></div>
@@ -220,7 +225,12 @@ pre.programme { font-size: 1rem; line-height: 1.6; }
   <div class="corps">
     <nav id="liste" aria-label="Questions"></nav>
     <main id="question">
-      <div class="q-contenu">
+      <div id="q-fin" hidden>
+        <h1>Toutes tes réponses sont validées</h1>
+        <p class="grand">Tu ne peux plus revenir sur les questions validées. Tu peux maintenant rendre ta copie.</p>
+        <button class="bouton plein grand" id="b-rendre-fin" type="button">Rendre ma copie</button>
+      </div>
+      <div class="q-contenu" id="q-contenu">
         <div>
           <p class="surtitre" id="q-num"></p>
           <h1 id="q-titre"></h1>
@@ -241,8 +251,10 @@ pre.programme { font-size: 1rem; line-height: 1.6; }
           <button class="bouton" id="b-depart" type="button" hidden>Revenir au code de départ</button>
           <span class="espace"></span>
           <button class="bouton" id="b-prec" type="button">← Précédente</button>
-          <button class="bouton plein" id="b-suiv" type="button">Suivante →</button>
+          <button class="bouton" id="b-suiv" type="button">Suivante →</button>
+          <button class="bouton plein" id="b-valider" type="button">Valider ma réponse</button>
         </div>
+        <p class="doux" id="q-aide-valider">Quand tu valides ta réponse, tu ne peux plus revenir sur cette question.</p>
         <div class="console" id="console" hidden>
           <div class="console-tete">Ce que ton programme affiche</div>
           <pre id="sortie"></pre>
@@ -314,14 +326,15 @@ const local = {
 /* ---------- État ---------- */
 const S = {
   eleve: null, meta: null, questions: [], debut: null, decalage: 0,
-  reponses: {}, actuelle: 0, actif: false, verrouille: false, termine: false,
+  reponses: {}, valides: {}, actuelle: 0, actif: false, verrouille: false, termine: false,
   file: [], modifie: false, ignorerJusqua: 0, essai: 1
 };
 const cleLocale = () => `pyeval:${S.eleve.id}:${S.meta.id}`;
 const maintenant = () => Date.now() + S.decalage;
 // Les réponses sauvegardées sont marquées avec la version du sujet : si le sujet change,
 // les anciennes réponses sont ignorées au lieu d'apparaître dans les nouvelles questions.
-function sauverLocal() { local.ecrire(cleLocale(), { version: S.meta.iv, reponses: S.reponses, file: S.file }); }
+const contenuSauvegarde = () => ({ version: S.meta.iv, reponses: S.reponses, valides: S.valides });
+function sauverLocal() { local.ecrire(cleLocale(), { ...contenuSauvegarde(), file: S.file }); }
 
 /* ---------- Réseau ---------- */
 async function appelPost(corps) {
@@ -472,6 +485,8 @@ async function charger() {
     const duServeur = d.eval.reponses && d.eval.reponses.version === S.meta.iv ? d.eval.reponses.reponses : {};
     const enLocal = l.version === S.meta.iv ? (l.reponses || {}) : {};
     S.reponses = Object.assign({}, duServeur, enLocal);
+    // Les questions validées le restent, même après un rechargement de la page (union de ce que savent le serveur et le poste).
+    S.valides = Object.assign({}, d.eval.reponses && d.eval.reponses.version === S.meta.iv ? d.eval.reponses.valides : {}, l.version === S.meta.iv ? l.valides : {});
     if (l.version !== S.meta.iv) l.file = [];
     S.file = l.file || [];
     S.reprise = !!S.debut;
@@ -488,7 +503,7 @@ async function charger() {
 /* Nouvel essai d'un bilan : copie vierge, nouveau tirage ; le serveur ouvre l'essai quand l'élève clique sur « Commencer ». */
 function nouvelEssai() {
   S.essai = (S.essai || 1) + 1;
-  S.questions = []; S.debut = null; S.reponses = {}; S.file = []; S.reprise = false;
+  S.questions = []; S.debut = null; S.reponses = {}; S.valides = {}; S.file = []; S.reprise = false;
   S.termine = false; S.rendant = false; S.actif = false; S.verrouille = false; S.modifie = false; S.resultat = null; S.actuelle = 0;
   local.suppr(cleLocale());
   $("fin-correction").hidden = true; $("b-refaire-fin").hidden = true;
@@ -588,12 +603,12 @@ function demarrerEpreuve() {
   $("ep-titre").append(S.meta.titre);
   const sm = document.createElement("small"); sm.textContent = `${S.eleve.prenom} · ${S.eleve.classe}`; $("ep-titre").appendChild(sm);
   montrer("epreuve");
-  afficherQuestion(0);
+  afficherQuestion(prochaineNonValidee(-1, 1));
   majSauve();
   envoyerFile();
   clearInterval(S.minuteur); clearInterval(S.sauveur);
   S.minuteur = setInterval(tic, 1000);
-  S.sauveur = setInterval(() => { if (S.modifie && !S.termine) { S.modifie = false; evenement("sauvegarde", { version: S.meta.iv, reponses: S.reponses }); } }, 30000);
+  S.sauveur = setInterval(() => { if (S.modifie && !S.termine) { S.modifie = false; evenement("sauvegarde", contenuSauvegarde()); } }, 30000);
   tic();
   if (S.verrouille) verrouiller(null, true);
   else if (S.reprise) incident("reprise", true);
@@ -624,8 +639,10 @@ function dessinerListe() {
   S.questions.forEach((q, i) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "q-bouton" + (i === S.actuelle ? " actif" : "") + (estRepondu(i) ? " repondu" : "");
+    const verrou = !!S.valides[i];
+    b.className = "q-bouton" + (i === S.actuelle ? " actif" : "") + (verrou ? " valide" : estRepondu(i) ? " repondu" : "");
     b.innerHTML = `<span>Question ${i + 1}</span><small>${q.points} pts</small>`;
+    b.disabled = verrou;
     b.addEventListener("click", () => afficherQuestion(i));
     nav.appendChild(b);
   });
@@ -635,8 +652,17 @@ function dessinerListe() {
   nav.appendChild(r);
 }
 
+/** Question non validée la plus proche de i dans le sens `sens` (1 = vers la suite, -1 = vers le début), ou -1 s'il n'y en a pas. */
+function prochaineNonValidee(i, sens) {
+  for (let k = i + sens; k >= 0 && k < S.questions.length; k += sens) if (!S.valides[k]) return k;
+  return -1;
+}
 function afficherQuestion(i) {
+  if (i >= 0 && S.valides[i]) return;   // une question validée ne s'ouvre plus
   S.actuelle = i;
+  $("q-fin").hidden = i >= 0;
+  $("q-contenu").hidden = i < 0;
+  if (i < 0) { dessinerListe(); $("question").scrollTop = 0; return; }
   const q = S.questions[i];
   $("q-num").textContent = `Question ${i + 1} sur ${S.questions.length}`;
   $("q-titre").innerHTML = "";
@@ -663,13 +689,42 @@ function afficherQuestion(i) {
     if (qcm) dessinerChoix(q, i);
     else $("q-reponse").value = S.reponses[i] || "";
   }
-  $("b-prec").disabled = i === 0;
-  $("b-suiv").hidden = i === S.questions.length - 1;
+  $("b-prec").disabled = prochaineNonValidee(i, -1) < 0;
+  $("b-suiv").hidden = prochaineNonValidee(i, 1) < 0;
+  $("b-valider").hidden = !avecValidation();
+  $("q-aide-valider").hidden = !avecValidation();
+  reinitialiserValidation();
   dessinerListe();
   $("question").scrollTop = 0;
 }
-$("b-prec").addEventListener("click", () => afficherQuestion(Math.max(0, S.actuelle - 1)));
-$("b-suiv").addEventListener("click", () => afficherQuestion(Math.min(S.questions.length - 1, S.actuelle + 1)));
+$("b-prec").addEventListener("click", () => { const k = prochaineNonValidee(S.actuelle, -1); if (k >= 0) afficherQuestion(k); });
+$("b-suiv").addEventListener("click", () => { const k = prochaineNonValidee(S.actuelle, 1); if (k >= 0) afficherQuestion(k); });
+
+/* ---------- Valider une réponse : la question est verrouillée, on ne peut plus y revenir ---------- */
+const avecValidation = () => !entrainement();   // un bilan d'entraînement garde la navigation libre
+let confirmationValidation = null;
+function reinitialiserValidation() {
+  clearTimeout(confirmationValidation); confirmationValidation = null;
+  $("b-valider").textContent = "Valider ma réponse";
+}
+function validerReponse() {
+  const i = S.actuelle;
+  if (i < 0 || S.valides[i] || S.verrouille || S.termine || !avecValidation()) return;
+  if (!confirmationValidation) {   // premier clic : confirmation dans la page (une fenêtre du navigateur bloquerait l'évaluation)
+    $("b-valider").textContent = estRepondu(i) ? "Clique encore pour confirmer : tu ne pourras plus revenir" : "Aucune réponse : clique encore pour valider quand même";
+    confirmationValidation = setTimeout(reinitialiserValidation, 6000);
+    return;
+  }
+  reinitialiserValidation();
+  S.valides[i] = true;
+  S.modifie = false;
+  sauverLocal();
+  evenement("sauvegarde", contenuSauvegarde());
+  const k = prochaineNonValidee(i, 1) >= 0 ? prochaineNonValidee(i, 1) : prochaineNonValidee(i, -1);
+  afficherQuestion(k);
+}
+$("b-valider").addEventListener("click", validerReponse);
+$("b-rendre-fin").addEventListener("click", demanderRendu);
 $("b-depart").addEventListener("click", () => { editeur.setValue(S.questions[S.actuelle].depart || ""); editeur.focus(); });
 
 let execEnCours = false;
