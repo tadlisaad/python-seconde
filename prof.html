@@ -69,6 +69,8 @@ h1, h2, h3 { font-family: var(--f-titre); margin: 0; line-height: 1.15; text-wra
 .maj { color: var(--doux); font-size: .85rem; }
 .onglets { display: flex; gap: .2rem; max-width: 1280px; margin: .6rem auto 0; overflow-x: auto; }
 .onglet { border: 0; background: none; padding: .55rem .9rem; cursor: pointer; font-weight: 700; color: var(--doux); border-bottom: 3px solid transparent; white-space: nowrap; }
+.pastille-bl { display: inline-block; min-width: 1.35rem; padding: 0 .4rem; margin-left: .35rem; border-radius: 999px; background: var(--ko); color: #fff; font-size: .78rem; line-height: 1.35rem; text-align: center; }
+.rien-bloque { padding: 1.2rem; border-radius: 12px; background: var(--ok-doux, #e6f4ea); color: var(--ok); font-weight: 700; }
 .onglet[aria-selected=true] { color: var(--encre); border-bottom-color: var(--accent); }
 .bandeau-demo { margin: 1rem max(16px, calc((100% - 1248px) / 2)) 0; background: var(--surligne-doux); border-radius: 8px; padding: .6rem .9rem; }
 
@@ -275,6 +277,7 @@ table.sans-clic tbody tr:hover td { background: none; }
       <button class="onglet" role="tab" data-vue="exercices" aria-selected="false">Exercices</button>
       <button class="onglet" role="tab" data-vue="fiche" aria-selected="false">Fiche élève</button>
       <button class="onglet" role="tab" data-vue="evaluation" aria-selected="false">Évaluation</button>
+      <button class="onglet" role="tab" data-vue="bloques" aria-selected="false">Bloqués<span class="pastille-bl" id="bl-badge" hidden></span></button>
       <button class="onglet" role="tab" data-vue="acces" aria-selected="false">Accès élèves</button>
       <button class="onglet" role="tab" data-vue="minis" aria-selected="false">Éval chapitre</button>
     </nav>
@@ -435,6 +438,17 @@ table.sans-clic tbody tr:hover td { background: none; }
     </section>
 
     <!-- Éval chapitre : mini-tests de fin de chapitre -->
+    <section class="vue" id="vue-bloques" hidden>
+      <div class="panneau">
+        <h2>Élèves bloqués</h2>
+        <p class="sous">Les élèves qui ont quitté la page pendant une évaluation ou un mini-test (toutes classes confondues), du plus ancien au plus récent. La liste se met à jour toute seule toutes les 15 secondes. Un clic sur « Débloquer » suffit : l'élève n'a plus qu'à cliquer sur « Reprendre l'évaluation » sur son poste.</p>
+        <p style="margin:.4rem 0"><button type="button" class="bouton plein" id="bl-tous" hidden></button></p>
+        <p class="ac-message" id="bl-msg" role="status" aria-live="polite"></p>
+        <div id="bl-vide" class="rien-bloque" hidden>Personne n'est bloqué pour le moment.</div>
+        <div class="defile"><table class="donnees sans-clic" id="t-bloques"></table></div>
+      </div>
+    </section>
+
     <section class="vue" id="vue-minis" hidden>
       <div class="panneau">
         <h2>Éval chapitre</h2>
@@ -696,8 +710,12 @@ function ouvrir() {
   charger();
 }
 $("b-actualiser").addEventListener("click", charger);
-setInterval(() => { if (!document.hidden && BRUT && $("vue-evaluation").hidden) charger(); }, 5 * 60000);
-setInterval(() => { if (!document.hidden && BRUT && !$("vue-evaluation").hidden && !DEMO) charger(); }, 30000);
+/* Rafraîchissement : 15 s sur l'onglet « Bloqués », 30 s sur « Évaluation » ou (n'importe quel onglet) quand une épreuve est en cours, 5 min sinon. */
+const surEval = () => !$("vue-evaluation").hidden;
+const surBloques = () => !$("vue-bloques").hidden;
+setInterval(() => { if (!document.hidden && BRUT && !DEMO && surBloques()) charger(); }, 15000);
+setInterval(() => { if (!document.hidden && BRUT && !DEMO && !surBloques() && (surEval() || epreuveEnCours())) charger(); }, 30000);
+setInterval(() => { if (!document.hidden && BRUT && !surEval() && !surBloques() && !epreuveEnCours()) charger(); }, 5 * 60000);
 
 /* ---------------- Calculs ---------------- */
 function calculer() {
@@ -816,6 +834,7 @@ function toutDessiner() {
   remplirChoixEleve(liste);
   if (ELEVE_FICHE) dessinerFiche(liste);
   dessinerEvaluation(liste);
+  dessinerBloques();
   if (ETAT_PROF) dessinerAccesFinis();
   if (!$("vue-minis").hidden) montrerMinis();
 }
@@ -1176,6 +1195,78 @@ async function chargerCodes() {
 
 /* ---------------- Évaluation ---------------- */
 const NOMS_INCIDENTS = { onglet: "Changement d'onglet ou de fenêtre", fenetre: "Sortie de la fenêtre", plein_ecran: "Sortie du plein écran", reprise: "Page rechargée ou rouverte" };
+/* ---------------- Élèves bloqués (évaluations et mini-tests) ---------------- */
+const BLOQUES_TITRE = document.title;
+const metaEval = id => (window.EVALUATIONS || []).find(e => e.id === id);
+/** Une épreuve est « en cours » si une évaluation est ouverte ou si un élève a commencé il y a moins de 100 min. */
+function epreuveEnCours() {
+  if (!BRUT || !BRUT.evaluations) return false;
+  if (Object.keys(BRUT.evaluations.ouvertes || {}).length) return true;
+  return (BRUT.evaluations.lignes || []).some(l => (l[3] === "debut" || l[3] === "ouverture") && Date.now() - l[0] < 100 * 60000);
+}
+/** Élèves actuellement bloqués : dernier incident plus récent que le dernier déblocage, copie non rendue, temps pas écoulé depuis longtemps. */
+function elevesBloques() {
+  if (!BRUT || !BRUT.evaluations) return [];
+  const eleves = Object.fromEntries(BRUT.eleves.map(e => [e.id, e]));
+  const par = {};
+  (BRUT.evaluations.lignes || []).forEach(([t, id, ev, type, contenu]) => {
+    if (!eleves[id] || !metaEval(ev) || metaEval(ev).entrainement) return;
+    const x = (par[id + "|" + ev] = par[id + "|" + ev] || { id, ev, debut: null, rendu: false, dI: 0, dD: 0, n: 0, type: "", question: null });
+    if (type === "debut" && !x.debut) x.debut = t;
+    else if (type === "rendu") x.rendu = true;
+    else if (type === "deblocage") x.dD = Math.max(x.dD, t);
+    else if (type === "incident") {
+      x.n++;
+      if (t >= x.dI) { x.dI = t; let c = null; try { c = contenu ? JSON.parse(contenu) : null; } catch {} x.type = c && c.type || ""; x.question = c && c.question || null; }
+    }
+  });
+  return Object.values(par)
+    .filter(x => x.debut && !x.rendu && x.dI > x.dD && Date.now() - x.debut < ((metaEval(x.ev).duree || 60) + 20) * 60000)
+    .map(x => ({ ...x, eleve: eleves[x.id], meta: metaEval(x.ev) }))
+    .sort((a, b) => a.dI - b.dI);
+}
+function dessinerBloques() {
+  if (!BRUT || !$("t-bloques")) return;
+  const liste = elevesBloques();
+  const n = liste.length;
+  const badge = $("bl-badge");
+  badge.hidden = !n; badge.textContent = n;
+  badge.title = n ? `${n} élève${n > 1 ? "s" : ""} bloqué${n > 1 ? "s" : ""} en ce moment` : "";
+  document.title = n ? `(${n}) bloqué${n > 1 ? "s" : ""} · ${BLOQUES_TITRE}` : BLOQUES_TITRE;
+  $("bl-vide").hidden = n > 0;
+  const bt = $("bl-tous");
+  bt.hidden = n < 2;
+  bt.textContent = `Débloquer les ${n} élèves bloqués`;
+  bt.onclick = () => {
+    const groupes = {};
+    liste.forEach(x => (groupes[x.ev] = groupes[x.ev] || []).push(x.id));
+    debloquerGroupes(groupes, "bl-msg");
+  };
+  const t = $("t-bloques");
+  t.replaceChildren();
+  if (!n) return;
+  const tete = t.createTHead().insertRow();
+  ["Élève", "Évaluation", "Bloqué depuis", "Cause", "Incidents", ""].forEach(x => { const th = document.createElement("th"); th.textContent = x; tete.appendChild(th); });
+  const corps = t.createTBody();
+  liste.forEach(x => {
+    const tr = corps.insertRow();
+    const c0 = tr.insertCell(); c0.textContent = nomComplet(x.eleve); c0.style.fontWeight = "700";
+    const sm = document.createElement("small"); sm.textContent = x.eleve.classe; sm.style.display = "block"; c0.appendChild(sm);
+    tr.insertCell().textContent = x.meta.titre;
+    const min = Math.max(0, Math.round((Date.now() - x.dI) / 60000));
+    const cd = tr.insertCell();
+    cd.textContent = new Date(x.dI).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const sm2 = document.createElement("small"); sm2.textContent = min < 1 ? "à l'instant" : `depuis ${min} min`; sm2.style.display = "block"; cd.appendChild(sm2);
+    if (min >= 3) cd.style.color = "var(--ko)";
+    tr.insertCell().textContent = (NOMS_INCIDENTS[x.type] || x.type || "Incident") + (x.question ? ` (question ${x.question})` : "");
+    tr.insertCell().textContent = x.n;
+    const ca = tr.insertCell();
+    const b = document.createElement("button"); b.type = "button"; b.className = "bouton plein"; b.textContent = "Débloquer"; b.dataset.eleve = x.id; b.dataset.evaluation = x.ev;
+    b.addEventListener("click", () => debloquerPostes(x.ev, [x.id], "bl-msg"));
+    ca.appendChild(b);
+  });
+}
+
 const LISTE_EVALS = (window.EVALUATIONS || []).filter(e => !e.mini);   // les mini-tests ont leur propre onglet
 const LISTE_MINIS = (window.EVALUATIONS || []).filter(e => e.mini);
 let EVAL_CHOISIE = null;
@@ -2053,20 +2144,30 @@ function dessinerMinisSuivi() {
   });
 }
 /* Débloque à distance des élèves bloqués (ils avaient quitté la page) : leur poste se débloque tout seul en quelques secondes. */
-async function debloquerPostes(evaluation, ids, msgId) {
-  if (!ids.length) return;
-  dire(msgId, "Déblocage…");
-  try {
-    let d;
-    if (DEMO) d = { ok: true, ajoutes: ids.map(id => [Date.now(), id, evaluation, "deblocage", "prof"]) };
-    else d = await appelProf({ action: "profDebloquerEleves", evaluation, ids });
-    if (!d.ok) { dire(msgId, texteErreurProf(d.erreur), "ko"); return; }
-    BRUT.evaluations.lignes.push(...(d.ajoutes || []));
-    const n = (d.ajoutes || []).length;
-    if (/^mini\d$/.test(evaluation)) dessinerMinisSuivi(); else dessinerEvaluation(calculer());
-    dire(msgId, n ? `${n} élève${n > 1 ? "s" : ""} débloqué${n > 1 ? "s" : ""} à ${heureCourte()} : sur son poste, il n'a plus qu'à cliquer sur « Reprendre l'évaluation » (quelques secondes).` : "Rien à débloquer : ces élèves ne sont plus bloqués.", n ? "ok" : "");
-  } catch { dire(msgId, "Le script ne répond pas. Vérifiez la connexion, puis réessayez.", "ko"); }
+async function envoyerDeblocage(evaluation, ids) {
+  let d;
+  if (DEMO) d = { ok: true, ajoutes: ids.map(id => [Date.now(), id, evaluation, "deblocage", "prof"]) };
+  else d = await appelProf({ action: "profDebloquerEleves", evaluation, ids });
+  if (d.ok) BRUT.evaluations.lignes.push(...(d.ajoutes || []));
+  return d;
 }
+function redessinerDeblocages() { dessinerEvaluation(calculer()); dessinerBloques(); if (!$("vue-minis").hidden) dessinerMinisSuivi(); }
+async function debloquerGroupes(groupes, msgId) {
+  const evals = Object.keys(groupes).filter(ev => groupes[ev].length);
+  if (!evals.length) return;
+  dire(msgId, "Déblocage…");
+  let n = 0;
+  try {
+    for (const ev of evals) {
+      const d = await envoyerDeblocage(ev, groupes[ev]);
+      if (!d.ok) { redessinerDeblocages(); dire(msgId, texteErreurProf(d.erreur), "ko"); return; }
+      n += (d.ajoutes || []).length;
+    }
+  } catch { redessinerDeblocages(); dire(msgId, "Le script ne répond pas. Vérifiez la connexion, puis réessayez.", "ko"); return; }
+  redessinerDeblocages();
+  dire(msgId, n ? `${n} élève${n > 1 ? "s" : ""} débloqué${n > 1 ? "s" : ""} à ${heureCourte()} : sur son poste, il n'a plus qu'à cliquer sur « Reprendre l'évaluation » (quelques secondes).` : "Rien à débloquer : ces élèves ne sont plus bloqués.", n ? "ok" : "");
+}
+const debloquerPostes = (evaluation, ids, msgId) => debloquerGroupes({ [evaluation]: ids }, msgId);
 async function actionMini(op, ids) {
   if (!ids.length) { dire("mn-msg", "Cochez d'abord au moins un élève.", "ko"); return; }
   dire("mn-msg", "Enregistrement…");
@@ -2141,7 +2242,8 @@ function montrerMinis() { montrerVueMini(MINI_VUE); }
 /* ---------------- Onglets ---------------- */
 function montrerVue(v) {
   document.querySelectorAll(".onglet").forEach(o => { o.setAttribute("aria-selected", String(o.dataset.vue === v)); if (o.dataset.vue === v) o.scrollIntoView({ block: "nearest", inline: "nearest" }); });
-  ["ensemble", "eleves", "exercices", "fiche", "evaluation", "acces", "minis"].forEach(x => $("vue-" + x).hidden = x !== v);
+  ["ensemble", "eleves", "exercices", "fiche", "evaluation", "bloques", "acces", "minis"].forEach(x => $("vue-" + x).hidden = x !== v);
+  if (v === "bloques" && BRUT) dessinerBloques();
   if (v === "acces" || v === "fiche") chargerEtatProf();
   if (v === "minis") montrerMinis();
   Object.values(graphes).forEach(g => g.resize());
