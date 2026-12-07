@@ -1373,7 +1373,7 @@ function etatsEvaluation(liste, evId) {
     if (!x || e !== evId) return;
     let c = null;
     try { c = contenu ? JSON.parse(contenu) : null; } catch {}
-    if (type === "debut" && !x.debut) x.debut = t;
+    if (type === "debut" && !x.debut) { x.debut = t; x.ipad = !!(c && c.appareil === "ipad"); }
     else if (type === "rendu") x.rendu = { t, ...(c || {}) };
     else if (type === "incident") x.incidents.push({ t, ...(c || {}) });
     else if (type === "deblocage") x.deblocages.push(t);
@@ -1424,7 +1424,7 @@ function dessinerEvaluation(liste) {
     { cle: "nom", titre: "Élève", classe: "nom", sensDefaut: "asc", valeur: x => (x.s.nom + " " + x.s.prenom).toLowerCase(),
       rendu: (td, x) => { td.textContent = nomComplet(x.s); const sm = document.createElement("small"); sm.textContent = x.s.classe; td.appendChild(sm); } },
     { cle: "statut", titre: "Statut", sensDefaut: "asc", valeur: x => ordreStatut[x.statut],
-      rendu: (td, x) => { const [c, l] = libStatut[x.statut]; td.innerHTML = `<span class="etat ${c}"></span>`; td.firstChild.textContent = l + (x.rendu && x.rendu.auto ? " (temps écoulé)" : ""); } },
+      rendu: (td, x) => { const [c, l] = libStatut[x.statut]; td.innerHTML = `<span class="etat ${c}"></span>`; td.firstChild.textContent = l + (x.rendu && x.rendu.auto ? " (temps écoulé)" : "") + (x.ipad ? " · iPad" : ""); if (x.ipad) td.title = "Passée sur iPad, sans plein écran"; } },
     { cle: "incidents", titre: "Incidents", valeur: x => x.incidents.length,
       rendu: (td, x) => { td.textContent = x.incidents.length || ""; td.title = x.incidents.map(i => `${dateHeure(i.t)} : ${NOMS_INCIDENTS[i.type] || i.type}`).join("\n"); if (x.incidents.length) td.style.color = "var(--ko)"; td.style.fontWeight = "700"; } },
     { cle: "note", titre: "Note / 20", valeur: x => noteSur20(x.rendu),
@@ -1454,7 +1454,7 @@ function dessinerDetailEval(etats, meta) {
   $("ev-detail").hidden = !x;
   if (!x) return;
   $("evd-nom").textContent = nomComplet(x.s);
-  $("evd-info").textContent = `${x.s.classe} · ` + (x.debut ? `commencé à ${dateHeure(x.debut)}` : "pas commencé") +
+  $("evd-info").textContent = `${x.s.classe} · ` + (x.debut ? `commencé à ${dateHeure(x.debut)}${x.ipad ? " sur iPad (sans plein écran)" : ""}` : "pas commencé") +
     (x.rendu ? ` · rendu à ${dateHeure(x.rendu.t)}${x.rendu.auto ? " (fin du temps)" : ""} · note ${String(noteSur20(x.rendu)).replace(".", ",")} / 20` : "");
   const zi = $("evd-incidents");
   zi.innerHTML = "";
@@ -2104,7 +2104,7 @@ function etatsMinis() {
     const e = ((res[id] = res[id] || {})[ev] = res[id][ev] || { ouvert: false, ouvertT: 0, debut: null, rendu: false, note: null, incidents: 0, dernierI: 0, dernierD: 0, verif: false });
     if (type === "ouverture") { e.ouvert = true; e.ouvertT = t; }
     else if (type === "fermeture") { e.ouvert = false; e.ouvertT = 0; }
-    else if (type === "debut" && !e.debut) e.debut = t;
+    else if (type === "debut" && !e.debut) { e.debut = t; try { e.ipad = JSON.parse(contenu).appareil === "ipad"; } catch {} }
     else if (type === "incident") { e.incidents++; e.dernierI = Math.max(e.dernierI, t); }
     else if (type === "deblocage") e.dernierD = Math.max(e.dernierD, t);
     else if (type === "verif") e.verif = true;
@@ -2189,7 +2189,7 @@ function dessinerMinisSuivi() {
     tr.insertCell().textContent = l.eleve.classe;
     const cc = tr.insertCell();
     cc.innerHTML = `<span class="cellule ${l.fini ? "c" + l.nbExos : "c" + Math.min(l.nbFaits, 3)}">${l.nbFaits}/${l.nbExos}</span>${l.fini ? " ✓ fini" : ""}`;
-    const cs = tr.insertCell(); cs.textContent = libMini[l.statut] + (l.statut === "ouvert" ? " · jusqu'à " + new Date(l.e.ouvertT + DELAI_MINI).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "") + (l.e && l.e.incidents ? ` · ${l.e.incidents} incident${l.e.incidents > 1 ? "s" : ""}` : "");
+    const cs = tr.insertCell(); cs.textContent = libMini[l.statut] + (l.statut === "ouvert" ? " · jusqu'à " + new Date(l.e.ouvertT + DELAI_MINI).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "") + (l.e && l.e.incidents ? ` · ${l.e.incidents} incident${l.e.incidents > 1 ? "s" : ""}` : "") + (l.e && l.e.ipad ? " · iPad" : "");
     cs.dataset.statut = l.statut;
     tr.insertCell().textContent = l.statut === "rendu" ? note10(l.e.note) : "";
     const ca = tr.insertCell();

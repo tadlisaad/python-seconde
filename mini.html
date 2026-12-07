@@ -606,8 +606,18 @@ function consignes() {
   }
 }
 
+/* iPad : Safari quitte le plein écran dès que le clavier s'affiche. On n'exige donc pas le plein écran sur iPad ;
+   le changement d'application, d'onglet ou de fenêtre reste détecté. La copie est marquée « iPad » pour le professeur. */
+const IPAD = /iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+if (IPAD && $("cs-regles")) {
+  const regles = $("cs-regles");
+  if (regles.firstElementChild) regles.firstElementChild.innerHTML = regles.firstElementChild.innerHTML.replace(/<strong>en plein écran<\/strong>/, "<strong>sur toute la page</strong> (pas de plein écran sur iPad)");
+  const li = document.createElement("li");
+  li.innerHTML = "Sur iPad : <strong>ne passe pas à une autre application</strong>, n'utilise pas l'écran partagé et ne change pas d'onglet. Ton professeur serait prévenu et ton évaluation serait bloquée.";
+  regles.insertBefore(li, regles.children[1] || null);
+}
 async function pleinEcran() {
-  if (document.fullscreenElement) return true;
+  if (IPAD || document.fullscreenElement) return true;
   try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); return true; }
   catch { return false; }
 }
@@ -621,7 +631,7 @@ $("b-commencer").addEventListener("click", async () => {
   $("b-commencer").disabled = true;
   if (!S.debut || !S.questions.length) {
     try {
-      const d = await appelPost({ action: "evalEvenement", id: S.eleve.id, code: S.eleve.code, evaluation: S.meta.id, type: "debut" });
+      const d = await appelPost({ action: "evalEvenement", id: S.eleve.id, code: S.eleve.code, evaluation: S.meta.id, type: "debut", ...(IPAD ? { contenu: JSON.stringify({ appareil: "ipad" }) } : {}) });
       if (!d.ok) throw new Error(d.erreur);
       S.debut = d.debut;
       if (!S.questions.length) {
@@ -979,7 +989,7 @@ $("b-reprendre").addEventListener("click", async () => {
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) incident("onglet"); });
 window.addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) incident(document.hidden ? "onglet" : "fenetre"); }, 300));
-document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) incident("plein_ecran"); });
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && !IPAD) incident("plein_ecran"); });
 window.addEventListener("beforeunload", e => { if (S.actif && !S.termine) { e.preventDefault(); e.returnValue = ""; } });
 ["copy", "cut", "paste", "contextmenu", "dragstart", "drop"].forEach(t => document.addEventListener(t, e => { if (S.actif && !S.termine) e.preventDefault(); }, true));
 document.addEventListener("keydown", e => {
