@@ -500,7 +500,7 @@ table.sans-clic tbody tr:hover td { background: none; }
         </div>
 
         <div id="mn-notes" style="margin-top:1rem" hidden>
-          <p class="sous">Chaque mini-test est noté sur 10. Un mini-test non rendu reste vide, mais compte 0 dans le <strong>total sur 25</strong> (somme des cinq notes ÷ 2).</p>
+          <p class="sous">Chaque mini-test est noté sur 10. Un mini-test non rendu reste vide, mais compte 0 dans le <strong>total sur 25</strong> (somme des cinq notes ÷ 2). La dernière ligne donne les <strong>moyennes de la sélection</strong> (classe choisie en haut de page).</p>
           <div class="defile"><table class="donnees sans-clic" id="t-minis-notes"></table></div>
           <p style="margin:.6rem 0 0"><button type="button" class="bouton" id="mn-csv">Exporter en CSV</button></p>
         </div>
@@ -2422,7 +2422,26 @@ function dessinerMinisNotes() {
     });
     const tt = tr.insertCell(); tt.textContent = note10(totalSur25(etats[eleve.id])); tt.style.fontWeight = "700";
   });
-  if (!eleves.length) { const td = corps.insertRow().insertCell(); td.colSpan = 3 + CHAPITRES_MINIS.length; td.className = "vide"; td.textContent = "Aucun élève."; }
+  if (!eleves.length) { const td = corps.insertRow().insertCell(); td.colSpan = 3 + CHAPITRES_MINIS.length; td.className = "vide"; td.textContent = "Aucun élève."; return; }
+  // Moyennes de la sélection (classe choisie) : par mini-test, sur les copies rendues ; total /25 sur les élèves qui ont rendu au moins un mini-test.
+  const moy = l => l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length * 10) / 10 : null;
+  const virgule1 = v => v === null ? "–" : String(v).replace(".", ",");
+  const pied = t.createTFoot().insertRow();
+  pied.style.cssText = "font-weight:700;background:var(--fond)";
+  const lib = pied.insertCell(); lib.colSpan = 2; lib.textContent = `Moyenne · ${CLASSE === "toutes" ? "toutes les classes" : CLASSE}`;
+  const ajouter = (valeur, n, titre) => {
+    const td = pied.insertCell(); td.title = titre; td.dataset.moyenne = valeur === null ? "" : String(valeur);
+    td.textContent = virgule1(valeur);
+    const pt = document.createElement("small"); pt.style.cssText = "display:block;font-weight:400;color:var(--doux)"; pt.textContent = `${n} copie${n > 1 ? "s" : ""}`; td.appendChild(pt);
+  };
+  CHAPITRES_MINIS.forEach(n => {
+    const notes = eleves.map(el => (etats[el.id] || {})[idMini(n)]).filter(e => e && e.rendu && typeof e.note === "number").map(e => e.note);
+    ajouter(moy(notes), notes.length, `Moyenne des ${notes.length} copie(s) rendues du mini-test ${n}, sur 10`);
+  });
+  const totaux = eleves.filter(el => CHAPITRES_MINIS.some(n => { const e = (etats[el.id] || {})[idMini(n)]; return e && e.rendu; })).map(el => totalSur25(etats[el.id]));
+  const td = pied.insertCell(); td.dataset.moyenne = totaux.length ? String(moy(totaux)) : ""; td.textContent = virgule1(moy(totaux));
+  const pt = document.createElement("small"); pt.style.cssText = "display:block;font-weight:400;color:var(--doux)"; pt.textContent = `${totaux.length} élève${totaux.length > 1 ? "s" : ""}`; td.appendChild(pt);
+  td.title = "Moyenne du total sur 25 des élèves qui ont rendu au moins un mini-test (les mini-tests non rendus comptent 0 dans leur total)";
 }
 $("mn-csv").addEventListener("click", () => {
   if (!BRUT) return;
