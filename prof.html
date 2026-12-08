@@ -277,6 +277,7 @@ table.sans-clic tbody tr:hover td { background: none; }
       <button class="onglet" role="tab" data-vue="exercices" aria-selected="false">Exercices</button>
       <button class="onglet" role="tab" data-vue="fiche" aria-selected="false">Fiche élève</button>
       <button class="onglet" role="tab" data-vue="evaluation" aria-selected="false">Évaluation</button>
+      <button class="onglet" role="tab" data-vue="demandes" aria-selected="false">Demandes<span class="pastille-bl" id="dm-badge" hidden></span></button>
       <button class="onglet" role="tab" data-vue="bloques" aria-selected="false">Bloqués<span class="pastille-bl" id="bl-badge" hidden></span></button>
       <button class="onglet" role="tab" data-vue="acces" aria-selected="false">Accès élèves</button>
       <button class="onglet" role="tab" data-vue="minis" aria-selected="false">Éval chapitre</button>
@@ -438,6 +439,17 @@ table.sans-clic tbody tr:hover td { background: none; }
     </section>
 
     <!-- Éval chapitre : mini-tests de fin de chapitre -->
+    <section class="vue" id="vue-demandes" hidden>
+      <div class="panneau">
+        <h2>Demandes de déblocage</h2>
+        <p class="sous">Les élèves demandent eux-mêmes un mini-test depuis leur page, du plus ancien au plus récent. Vous décidez : « Débloquer » lui ouvre le mini-test (il se referme au bout d'une heure s'il ne le commence pas), « Refuser » lui dit que sa demande n'est pas acceptée pour l'instant. La colonne « Aujourd'hui » compte les mini-tests déjà débloqués ou commencés aujourd'hui, pour tenir la limite de 3 par séance. La liste se met à jour toute seule.</p>
+        <p style="margin:.4rem 0"><button type="button" class="bouton plein" id="dm-tous" hidden></button></p>
+        <p class="ac-message" id="dm-msg" role="status" aria-live="polite"></p>
+        <div id="dm-vide" class="rien-bloque" hidden>Aucune demande en attente.</div>
+        <div class="defile"><table class="donnees sans-clic" id="t-demandes"></table></div>
+      </div>
+    </section>
+
     <section class="vue" id="vue-bloques" hidden>
       <div class="panneau">
         <h2>Élèves bloqués</h2>
@@ -483,7 +495,7 @@ table.sans-clic tbody tr:hover td { background: none; }
         </div>
 
         <div id="mn-notes" style="margin-top:1rem" hidden>
-          <p class="sous">Chaque mini-test est noté sur 10. Un mini-test non rendu reste vide.</p>
+          <p class="sous">Chaque mini-test est noté sur 10. Un mini-test non rendu reste vide, mais compte 0 dans le <strong>total sur 25</strong> (somme des cinq notes ÷ 2).</p>
           <div class="defile"><table class="donnees sans-clic" id="t-minis-notes"></table></div>
           <p style="margin:.6rem 0 0"><button type="button" class="bouton" id="mn-csv">Exporter en CSV</button></p>
         </div>
@@ -731,11 +743,12 @@ async function chargerEvaluations() {
   try {
     const r = await postServeur({ action: "profEvaluations", cle: CLE });
     const d = await r.json();
-    if (d.ok && d.evaluations) { BRUT.evaluations = d.evaluations; dessinerEvaluation(calculer()); dessinerBloques(); if (!$("vue-minis").hidden) dessinerMinisSuivi(); }
+    if (d.ok && d.evaluations) { BRUT.evaluations = d.evaluations; redessinerDeblocages(); }
   } catch {} finally { majLegereEnCours = false; }
 }
-setInterval(() => { if (!document.hidden && surBloques()) chargerEvaluations(); }, 10000);
-setInterval(() => { if (!document.hidden && !surBloques() && (surEval() || epreuveEnCours())) chargerEvaluations(); }, 30000);
+const surDemandes = () => !$("vue-demandes").hidden;
+setInterval(() => { if (!document.hidden && (surBloques() || surDemandes())) chargerEvaluations(); }, 8000);
+setInterval(() => { if (!document.hidden && !surBloques() && !surDemandes()) chargerEvaluations(); }, 30000);   // les demandes et les blocages apparaissent même depuis un autre onglet
 setInterval(() => { if (!document.hidden && BRUT && !DEMO && !epreuveEnCours()) charger(); }, 5 * 60000);
 
 /* ---------------- Calculs ---------------- */
@@ -856,6 +869,7 @@ function toutDessiner() {
   if (ELEVE_FICHE) dessinerFiche(liste);
   dessinerEvaluation(liste);
   dessinerBloques();
+  dessinerDemandes();
   if (ETAT_PROF) dessinerAccesFinis();
   if (!$("vue-minis").hidden) montrerMinis();
 }
@@ -1218,6 +1232,13 @@ async function chargerCodes() {
 const NOMS_INCIDENTS = { onglet: "Changement d'onglet ou de fenêtre", fenetre: "Sortie de la fenêtre", plein_ecran: "Sortie du plein écran", reprise: "Page rechargée ou rouverte" };
 /* ---------------- Élèves bloqués (évaluations et mini-tests) ---------------- */
 const BLOQUES_TITRE = document.title;
+let NB_BLOQUES = 0, NB_DEMANDES = 0;
+function majTitrePage() {
+  const p = [];
+  if (NB_DEMANDES) p.push(`${NB_DEMANDES} demande${NB_DEMANDES > 1 ? "s" : ""}`);
+  if (NB_BLOQUES) p.push(`${NB_BLOQUES} bloqué${NB_BLOQUES > 1 ? "s" : ""}`);
+  document.title = p.length ? `(${p.join(", ")}) · ${BLOQUES_TITRE}` : BLOQUES_TITRE;
+}
 let BLOQUES_PERIODE = "jour";
 const metaEval = id => (window.EVALUATIONS || []).find(e => e.id === id);
 /** Une épreuve est « en cours » si une évaluation est ouverte ou si un élève a commencé il y a moins de 100 min. */
@@ -1300,6 +1321,87 @@ function dessinerHistoriqueBlocages() {
 }
 document.querySelectorAll("#bl-periode .puce").forEach(b => b.addEventListener("click", () => { BLOQUES_PERIODE = b.dataset.periode; dessinerHistoriqueBlocages(); }));
 
+/* ---------------- Demandes de déblocage des mini-tests ---------------- */
+/** Demandes en attente : une demande l'est tant qu'aucune ouverture, fermeture, refus, début ou rendu ne l'a suivie. */
+function demandesEnAttente() {
+  if (!BRUT || !BRUT.evaluations) return [];
+  const eleves = Object.fromEntries(BRUT.eleves.map(e => [e.id, e]));
+  const jour = new Date(); jour.setHours(0, 0, 0, 0);
+  const attente = {}, aujourdhui = {};
+  [...(BRUT.evaluations.lignes || [])].sort((a, b) => a[0] - b[0]).forEach(([t, id, ev, type]) => {
+    if (!/^mini\d$/.test(ev) || !eleves[id]) return;
+    const k = id + "|" + ev;
+    if (type === "demande") attente[k] = { id, ev, t };
+    else if (["ouverture", "fermeture", "refus", "debut", "rendu"].includes(type)) delete attente[k];
+    if ((type === "debut" || type === "ouverture") && t >= jour.getTime()) (aujourdhui[id] = aujourdhui[id] || new Set()).add(ev);
+  });
+  return Object.values(attente)
+    .map(x => ({ ...x, eleve: eleves[x.id], meta: metaEval(x.ev), deja: (aujourdhui[x.id] || new Set()).size }))
+    .sort((a, b) => a.t - b.t);
+}
+async function actionDemandes(op, groupes, msgId) {
+  const minis = Object.keys(groupes).filter(m => groupes[m].length);
+  if (!minis.length) return;
+  dire(msgId, "Enregistrement…");
+  let n = 0;
+  try {
+    for (const mini of minis) {
+      let d;
+      if (DEMO) d = { ok: true, ajoutes: groupes[mini].map(id => [Date.now(), id, mini, op === "ouvrir" ? "ouverture" : "refus", ""]) };
+      else d = await appelProf({ action: "profMini", mini, op, ids: groupes[mini] });
+      if (!d.ok) { redessinerDeblocages(); dire(msgId, texteErreurProf(d.erreur), "ko"); return; }
+      BRUT.evaluations.lignes.push(...(d.ajoutes || []));
+      n += (d.ajoutes || []).length;
+    }
+  } catch { redessinerDeblocages(); dire(msgId, "Le script ne répond pas. Vérifiez la connexion, puis réessayez.", "ko"); return; }
+  redessinerDeblocages();
+  dire(msgId, n ? `${n} demande${n > 1 ? "s" : ""} ${op === "ouvrir" ? "acceptée" : "refusée"}${n > 1 ? "s" : ""} à ${heureCourte()}${op === "ouvrir" ? " : le mini-test s'ouvre sur le poste de l'élève en quelques secondes." : "."}` : "Rien à faire : ces demandes ont déjà été traitées.", n ? "ok" : "");
+}
+function dessinerDemandes() {
+  if (!BRUT || !$("t-demandes")) return;
+  const liste = demandesEnAttente();
+  const n = liste.length;
+  const badge = $("dm-badge");
+  badge.hidden = !n; badge.textContent = n;
+  badge.title = n ? `${n} demande${n > 1 ? "s" : ""} de déblocage en attente` : "";
+  NB_DEMANDES = n; majTitrePage();
+  $("dm-vide").hidden = n > 0;
+  const bt = $("dm-tous");
+  bt.hidden = n < 2;
+  bt.textContent = `Débloquer les ${n} demandes`;
+  bt.onclick = () => {
+    const groupes = {};
+    liste.forEach(x => (groupes[x.ev] = groupes[x.ev] || []).push(x.id));
+    actionDemandes("ouvrir", groupes, "dm-msg");
+  };
+  const t = $("t-demandes");
+  t.replaceChildren();
+  if (!n) return;
+  const tete = t.createTHead().insertRow();
+  ["Élève", "Mini-test", "Demandé à", "Aujourd'hui", ""].forEach(x => { const th = document.createElement("th"); th.textContent = x; tete.appendChild(th); });
+  const corps = t.createTBody();
+  liste.forEach(x => {
+    const tr = corps.insertRow();
+    const c0 = tr.insertCell(); c0.textContent = nomComplet(x.eleve); c0.style.fontWeight = "700";
+    const sm = document.createElement("small"); sm.textContent = x.eleve.classe; sm.style.display = "block"; c0.appendChild(sm);
+    tr.insertCell().textContent = x.meta ? x.meta.titre : x.ev;
+    const min = Math.max(0, Math.round((Date.now() - x.t) / 60000));
+    const cd = tr.insertCell();
+    cd.textContent = new Date(x.t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const sm2 = document.createElement("small"); sm2.textContent = min < 1 ? "à l'instant" : `depuis ${min} min`; sm2.style.display = "block"; cd.appendChild(sm2);
+    if (min >= 3) cd.style.color = "var(--ko)";
+    const cj = tr.insertCell();
+    cj.textContent = x.deja ? `${x.deja} mini-test${x.deja > 1 ? "s" : ""}${x.deja >= 3 ? " : limite atteinte" : ""}` : "aucun";
+    if (x.deja >= 3) { cj.style.color = "var(--ko)"; cj.style.fontWeight = "700"; }
+    const ca = tr.insertCell(); ca.style.whiteSpace = "nowrap";
+    const ok = document.createElement("button"); ok.type = "button"; ok.className = "bouton plein"; ok.textContent = "Débloquer"; ok.dataset.eleve = x.id; ok.dataset.mini = x.ev; ok.dataset.action = "ouvrir";
+    ok.addEventListener("click", () => actionDemandes("ouvrir", { [x.ev]: [x.id] }, "dm-msg"));
+    const non = document.createElement("button"); non.type = "button"; non.className = "bouton"; non.textContent = "Refuser"; non.dataset.eleve = x.id; non.dataset.mini = x.ev; non.dataset.action = "refuser"; non.style.marginLeft = ".4rem";
+    non.addEventListener("click", () => actionDemandes("refuser", { [x.ev]: [x.id] }, "dm-msg"));
+    ca.append(ok, non);
+  });
+}
+
 function dessinerBloques() {
   if (!BRUT || !$("t-bloques")) return;
   dessinerHistoriqueBlocages();
@@ -1308,7 +1410,7 @@ function dessinerBloques() {
   const badge = $("bl-badge");
   badge.hidden = !n; badge.textContent = n;
   badge.title = n ? `${n} élève${n > 1 ? "s" : ""} bloqué${n > 1 ? "s" : ""} en ce moment` : "";
-  document.title = n ? `(${n}) bloqué${n > 1 ? "s" : ""} · ${BLOQUES_TITRE}` : BLOQUES_TITRE;
+  NB_BLOQUES = n; majTitrePage();
   $("bl-vide").hidden = n > 0;
   const bt = $("bl-tous");
   bt.hidden = n < 2;
@@ -2134,6 +2236,11 @@ function statutMini(e) {
   return Date.now() - e.ouvertT >= DELAI_MINI ? "expire" : "ouvert";
 }
 const note10 = n => n === null || n === undefined ? "" : String(n).replace(".", ",");
+/** Total sur 25 : somme des notes /10 des cinq mini-tests (un mini-test non rendu compte 0), divisée par 2. */
+function totalSur25(etatsEleve) {
+  const somme = CHAPITRES_MINIS.reduce((a, n) => { const e = (etatsEleve || {})[idMini(n)]; return a + (e && e.rendu && typeof e.note === "number" ? e.note : 0); }, 0);
+  return Math.round(somme / 2 * 100) / 100;
+}
 
 function lignesMinis() {
   const reussis = {};
@@ -2227,7 +2334,7 @@ async function envoyerDeblocage(evaluation, ids) {
   if (d.ok) BRUT.evaluations.lignes.push(...(d.ajoutes || []));
   return d;
 }
-function redessinerDeblocages() { dessinerEvaluation(calculer()); dessinerBloques(); if (!$("vue-minis").hidden) dessinerMinisSuivi(); }
+function redessinerDeblocages() { dessinerEvaluation(calculer()); dessinerBloques(); dessinerDemandes(); if (!$("vue-minis").hidden) dessinerMinisSuivi(); }
 async function debloquerGroupes(groupes, msgId) {
   const evals = Object.keys(groupes).filter(ev => groupes[ev].length);
   if (!evals.length) return;
@@ -2268,7 +2375,7 @@ function dessinerMinisNotes() {
   const eleves = BRUT.eleves.filter(e => CLASSE === "toutes" || e.classe === CLASSE)
     .sort((a, b) => a.classe.localeCompare(b.classe, "fr") || nomComplet(a).localeCompare(nomComplet(b), "fr"));
   const tete = t.createTHead().insertRow();
-  ["Élève", "Classe", ...CHAPITRES_MINIS.map(n => `Mini ${n}`)].forEach(x => { const th = document.createElement("th"); th.textContent = x; tete.appendChild(th); });
+  ["Élève", "Classe", ...CHAPITRES_MINIS.map(n => `Mini ${n}`), "Total / 25"].forEach(x => { const th = document.createElement("th"); th.textContent = x; tete.appendChild(th); });
   const corps = t.createTBody();
   eleves.forEach(eleve => {
     const tr = corps.insertRow(); tr.style.cursor = "default";
@@ -2281,17 +2388,18 @@ function dessinerMinisNotes() {
       if (st === "rendu" && e.note !== null) td.textContent = note10(e.note);
       else td.textContent = st === "encours" || st === "bloque" ? "…" : "";
     });
+    const tt = tr.insertCell(); tt.textContent = note10(totalSur25(etats[eleve.id])); tt.style.fontWeight = "700";
   });
-  if (!eleves.length) { const td = corps.insertRow().insertCell(); td.colSpan = 2 + CHAPITRES_MINIS.length; td.className = "vide"; td.textContent = "Aucun élève."; }
+  if (!eleves.length) { const td = corps.insertRow().insertCell(); td.colSpan = 3 + CHAPITRES_MINIS.length; td.className = "vide"; td.textContent = "Aucun élève."; }
 }
 $("mn-csv").addEventListener("click", () => {
   if (!BRUT) return;
   const etats = etatsMinis();
   const echap = v => { const s = String(v ?? ""); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const entete = ["identifiant", "classe", "prenom", "nom", ...CHAPITRES_MINIS.map(n => "mini" + n + "_sur_10")];
+  const entete = ["identifiant", "classe", "prenom", "nom", ...CHAPITRES_MINIS.map(n => "mini" + n + "_sur_10"), "total_sur_25"];
   const lignes = BRUT.eleves.filter(e => CLASSE === "toutes" || e.classe === CLASSE).map(eleve => {
     const notes = CHAPITRES_MINIS.map(n => { const e = (etats[eleve.id] || {})[idMini(n)]; return e && e.rendu && e.note !== null ? e.note : null; });
-    return [eleve.id, eleve.classe, eleve.prenom, eleve.nom, ...notes.map(x => x === null ? "" : note10(x))];
+    return [eleve.id, eleve.classe, eleve.prenom, eleve.nom, ...notes.map(x => x === null ? "" : note10(x)), note10(totalSur25(etats[eleve.id]))];
   });
   const csv = "﻿" + [entete, ...lignes].map(l => l.map(echap).join(";")).join("\r\n");
   const a = document.createElement("a");
@@ -2318,8 +2426,9 @@ function montrerMinis() { montrerVueMini(MINI_VUE); }
 /* ---------------- Onglets ---------------- */
 function montrerVue(v) {
   document.querySelectorAll(".onglet").forEach(o => { o.setAttribute("aria-selected", String(o.dataset.vue === v)); if (o.dataset.vue === v) o.scrollIntoView({ block: "nearest", inline: "nearest" }); });
-  ["ensemble", "eleves", "exercices", "fiche", "evaluation", "bloques", "acces", "minis"].forEach(x => $("vue-" + x).hidden = x !== v);
+  ["ensemble", "eleves", "exercices", "fiche", "evaluation", "demandes", "bloques", "acces", "minis"].forEach(x => $("vue-" + x).hidden = x !== v);
   if (v === "bloques" && BRUT) dessinerBloques();
+  if (v === "demandes" && BRUT) dessinerDemandes();
   if (v === "acces" || v === "fiche") chargerEtatProf();
   if (v === "minis") montrerMinis();
   Object.values(graphes).forEach(g => g.resize());

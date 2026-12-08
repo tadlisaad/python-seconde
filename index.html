@@ -210,7 +210,7 @@ main { max-width: 1040px; margin: 0 auto; padding: 1.8rem 16px 4rem; display: gr
     <section class="carte" id="minitests" style="margin-bottom:1rem">
       <div class="etape">Fin de chapitre</div>
       <h2><svg class="icone-carte" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 22V14M15 5h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Mini-tests de chapitre</h2>
-      <p>Un mini-test de 12 minutes (5 questions, noté sur 10) après chaque chapitre, du 4 au 8. Ton professeur le débloque quand tu as fini le chapitre.</p>
+      <p>Un mini-test de 12 minutes (5 questions, noté sur 10) après chaque chapitre, du 4 au 8. Quand tu as fini le chapitre, tu demandes à ton professeur de te le débloquer (3 mini-tests maximum par séance).</p>
       <div class="mini-liste" id="liste-minis"><span class="chargement">Vérification…</span></div>
     </section>
 
@@ -303,7 +303,10 @@ async function verifierEval(session) {
 }
 
 const TITRES_MINIS = { mini4: "Chapitre 4 : Demander", mini5: "Chapitre 5 : Décider", mini6: "Chapitre 6 : Plusieurs cas", mini7: "Chapitre 7 : Tant que", mini8: "Chapitre 8 : Fonctions" };
+let sondeMinis = null;
 function dessinerMinis(etats, decalage) {
+  let attente = false;
+  clearTimeout(sondeMinis);
   const zone = $("liste-minis");
   zone.replaceChildren();
   Object.keys(TITRES_MINIS).forEach(id => {
@@ -324,10 +327,31 @@ function dessinerMinis(etats, decalage) {
       const a = document.createElement("a"); a.className = "bouton plein"; a.href = "mini.html?m=" + id; a.textContent = e.debut ? "Reprendre" : "Commencer";
       ligne.appendChild(a);
     } else {
-      ligne.className = "mini-ligne"; detail.textContent = e.ouvertJusqua ? "⌛ Déblocage expiré (il se referme au bout d'une heure) : demande à ton professeur de le rouvrir" : "🔒 Pas encore débloqué";
+      ligne.className = "mini-ligne";
+      if (e.demande) {
+        detail.textContent = `⏳ Demande envoyée à ${new Date(e.demande).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : ton professeur va te débloquer`;
+        attente = true;
+      } else {
+        detail.textContent = (e.ouvertJusqua ? "⌛ Déblocage expiré (il se referme au bout d'une heure)" : "🔒 Pas encore débloqué") + (e.refus ? " · ta dernière demande n'a pas été acceptée pour l'instant" : "");
+        const b = document.createElement("button"); b.type = "button"; b.className = "bouton"; b.dataset.mini = id; b.textContent = "Demander le déblocage";
+        b.addEventListener("click", () => demanderMini(id, b));
+        ligne.appendChild(b);
+      }
     }
     zone.appendChild(ligne);
   });
+  if (attente && !DEMO) sondeMinis = setTimeout(() => { const s = local.lire("pyclasse:session", null); if (s) verifierMinis(s); }, 8000);   // une demande est en attente : on regarde si le professeur a débloqué
+}
+/** L'élève demande à son professeur de lui débloquer un mini-test (c'est le professeur qui débloque). */
+async function demanderMini(id, bouton) {
+  const session = local.lire("pyclasse:session", null);
+  if (!session) return;
+  bouton.disabled = true;
+  try {
+    const d = await appelServeur({ action: "miniDemande", id: session.id, code: session.code, mini: id });
+    if (!d.ok && d.erreur !== "deja_commence" && d.erreur !== "deja_rendu") throw new Error(d.erreur);
+  } catch { bouton.disabled = false; bouton.textContent = "Réessayer la demande"; return; }
+  verifierMinis(session);
 }
 async function verifierMinis(session) {
   if (DEMO) { dessinerMinis([]); return; }

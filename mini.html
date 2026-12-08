@@ -217,6 +217,7 @@ pre.programme { font-size: 1rem; line-height: 1.6; }
     <h1 id="info-titre"></h1>
     <p id="info-texte"></p>
     <div class="choix-mini" id="choix-mini" hidden></div>
+    <button class="bouton plein" id="b-demander" type="button" hidden>Demander le déblocage à mon professeur</button>
     <button class="bouton" id="b-reessayer" type="button">Réessayer</button>
     <button class="bouton" id="b-liste" type="button" hidden>Voir tous les mini-tests</button>
     <a class="bouton" href="index.html" style="text-align:center;text-decoration:none">Retour à l'accueil</a>
@@ -518,6 +519,7 @@ async function charger() {
   err.hidden = true;
   $("b-connexion").disabled = true;
   try {
+    clearTimeout(S.sondeDemande);
     const d = await appelPost({ action: "miniEtat", id: S.eleve.id, code: S.eleve.code, mini: choix || "" });
     if (!d.ok) { err.textContent = d.erreur === "trop_d_essais" ? "Trop d'essais ratés. Attends 10 minutes ou demande à ton professeur." : S.eleve.ms ? "Ta connexion Microsoft a expiré. Reconnecte-toi avec Microsoft." : "Identifiant ou code incorrect."; err.hidden = false; montrer("ecran-connexion"); return; }
     S.eleve.prenom = d.prenom;
@@ -525,12 +527,11 @@ async function charger() {
     S.minis = d.minis;
     S.decalage = d.maintenant - Date.now();
     const m = choix && d.minis.find(x => x.id === choix);
-    if (!m) return listeMinis(`Bonjour ${d.prenom}. Choisis un mini-test.`);
+    if (!m) return listeMinis(`Bonjour ${d.prenom}. Choisis un mini-test et, quand tu es prêt(e), demande à ton professeur de te le débloquer (3 mini-tests maximum par séance).`);
     S.meta = (window.EVALUATIONS || []).find(e => e.id === m.id);
     if (!S.meta) return info("Page à mettre à jour", "Ce mini-test n'est pas encore sur le site. Préviens ton professeur.");
     if (m.rendu) return info("Mini-test déjà rendu", m.note !== null && m.note !== undefined ? `Tu as déjà rendu ta copie. Ta note : ${virgule(m.note)} / 10.` : "Tu as déjà rendu ta copie pour ce mini-test.", true);
-    if (!m.debut && !m.ouvert && m.ouvertJusqua) return info("Déblocage expiré", `Bonjour ${d.prenom}. Le déblocage de « ${S.meta.titre} » a expiré : il se referme une heure après avoir été ouvert. Demande à ton professeur de le rouvrir, puis clique sur Réessayer.`, true);
-    if (!m.debut && !m.ouvert) return info("Mini-test pas encore débloqué", `Bonjour ${d.prenom}. Ton professeur ne t'a pas encore débloqué « ${S.meta.titre} ». Tu peux le faire quand il l'aura ouvert pour toi : reviens ici et clique sur Réessayer.`, true);
+    if (!m.debut && !m.ouvert) return ecranDemande(d.prenom, m);
     if (m.expire || (m.debut && !m.cle)) return info("Temps écoulé", "Le temps de ce mini-test est écoulé, ou ta copie ne peut plus être ouverte. Préviens ton professeur.", true);
     // La clé n'est envoyée qu'une fois le mini-test commencé : avant, il n'y a aucune question dans la page.
     S.questions = m.cle ? tirerQuestions(await dechiffrer(S.meta, m.cle)) : [];
@@ -559,6 +560,7 @@ async function charger() {
   }
 }
 function listeMinis(texte) {
+  let attente = false;
   info("Mini-tests de chapitre", texte, false);
   const zone = $("choix-mini");
   zone.replaceChildren();
@@ -566,26 +568,61 @@ function listeMinis(texte) {
     const meta = (window.EVALUATIONS || []).find(e => e.id === m.id);
     const r = document.createElement("div");
     r.className = "rangee" + (m.rendu ? " rendu" : (m.ouvert || m.debut) ? " ouvert" : "");
+    if (!m.rendu && !m.ouvert && !m.debut && m.demande) attente = true;
     const t = document.createElement("div");
     const nom = document.createElement("strong"); nom.textContent = meta ? meta.titre : m.id;
     const etat = document.createElement("small");
-    etat.textContent = m.rendu ? `Rendu${m.note !== null && m.note !== undefined ? " · " + virgule(m.note) + " / 10" : ""}` : m.debut ? "Commencé" : m.ouvert ? "Débloqué" : "Pas encore débloqué";
+    etat.textContent = m.rendu ? `Rendu${m.note !== null && m.note !== undefined ? " · " + virgule(m.note) + " / 10" : ""}` : m.debut ? "Commencé" : m.ouvert ? "Débloqué" : m.demande ? `⏳ Demande envoyée à ${heureDemande(m.demande)}` : m.refus ? "Demande pas acceptée pour l'instant" : "🔒 Pas encore débloqué";
     t.append(nom, etat);
     r.appendChild(t);
     if (!m.rendu && (m.ouvert || m.debut) && meta) {
       const b = document.createElement("button"); b.type = "button"; b.className = "bouton plein"; b.textContent = m.debut ? "Reprendre" : "Commencer";
       b.addEventListener("click", () => { choix = m.id; charger(); });
       r.appendChild(b);
+    } else if (!m.rendu && !m.demande && meta) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "bouton"; b.textContent = "Demander le déblocage";
+      b.addEventListener("click", () => demander(m.id, b));
+      r.appendChild(b);
     }
     zone.appendChild(r);
   });
   zone.hidden = false;
+  if (attente) surveillerDemande();
+}
+const heureDemande = t => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+/** Demande de déblocage : le professeur la voit dans son tableau de bord ; c'est lui qui débloque. */
+async function demander(id, bouton) {
+  if (bouton) bouton.disabled = true;
+  try {
+    const d = await appelPost({ action: "miniDemande", id: S.eleve.id, code: S.eleve.code, mini: id });
+    if (!d.ok && d.erreur !== "deja_commence" && d.erreur !== "deja_rendu") throw new Error(d.erreur);
+  } catch { if (bouton) bouton.disabled = false; $("info-texte").textContent = "Demande impossible pour l'instant : vérifie ta connexion et réessaie."; return; }
+  charger();
+}
+/** Tant qu'une demande est en attente, on regarde toutes les 8 s si le professeur a débloqué. */
+function surveillerDemande() {
+  clearTimeout(S.sondeDemande);
+  S.sondeDemande = setTimeout(charger, 8000);
+}
+/** Mini-test choisi mais pas débloqué : l'élève demande à son professeur, puis attend (la page se met à jour toute seule). */
+function ecranDemande(prenom, m) {
+  const titre = S.meta.titre;
+  if (m.demande) {
+    info("Demande envoyée", `Bonjour ${prenom}. Ta demande pour « ${titre} » a été envoyée à ${heureDemande(m.demande)}. Ne ferme pas cette page : dès que ton professeur t'aura débloqué, le mini-test s'ouvrira ici.`, true);
+    surveillerDemande();
+    return;
+  }
+  info(m.ouvertJusqua ? "Déblocage expiré" : "Mini-test pas encore débloqué", `Bonjour ${prenom}. « ${titre} » n'est pas débloqué pour toi.` + (m.ouvertJusqua ? " Le déblocage se referme une heure après avoir été ouvert." : "") + (m.refus ? " Ta dernière demande n'a pas été acceptée pour l'instant." : "") + " Quand tu es prêt(e), demande à ton professeur de te le débloquer (3 mini-tests maximum par séance).", true);
+  const b = $("b-demander");
+  b.hidden = false; b.disabled = false;
+  b.onclick = () => demander(m.id, b);
 }
 $("b-liste").addEventListener("click", () => { choix = null; try { sessionStorage.removeItem("pymini:choix"); } catch {} charger(); });
 function info(titre, texte, avecListe) {
   $("info-titre").textContent = titre;
   $("info-texte").textContent = texte;
   $("choix-mini").hidden = true;
+  $("b-demander").hidden = true;
   $("b-reessayer").hidden = false;
   $("b-liste").hidden = !avecListe;
   montrer("ecran-info");
