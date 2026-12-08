@@ -720,12 +720,23 @@ function ouvrir() {
   charger();
 }
 $("b-actualiser").addEventListener("click", charger);
-/* Rafraîchissement : 15 s sur l'onglet « Bloqués », 30 s sur « Évaluation » ou (n'importe quel onglet) quand une épreuve est en cours, 5 min sinon. */
+/* Rafraîchissement. Pendant une épreuve, on ne recharge que le suivi des évaluations (appel léger, sans verrou) : 10 s sur l'onglet « Bloqués »,
+   30 s ailleurs. Le rechargement complet (essais de tous les élèves) reste à 5 min, ou au clic sur « Actualiser ». */
 const surEval = () => !$("vue-evaluation").hidden;
 const surBloques = () => !$("vue-bloques").hidden;
-setInterval(() => { if (!document.hidden && BRUT && !DEMO && surBloques()) charger(); }, 15000);
-setInterval(() => { if (!document.hidden && BRUT && !DEMO && !surBloques() && (surEval() || epreuveEnCours())) charger(); }, 30000);
-setInterval(() => { if (!document.hidden && BRUT && !surEval() && !surBloques() && !epreuveEnCours()) charger(); }, 5 * 60000);
+let majLegereEnCours = false;
+async function chargerEvaluations() {
+  if (majLegereEnCours || !BRUT || DEMO) return;
+  majLegereEnCours = true;
+  try {
+    const r = await postServeur({ action: "profEvaluations", cle: CLE });
+    const d = await r.json();
+    if (d.ok && d.evaluations) { BRUT.evaluations = d.evaluations; dessinerEvaluation(calculer()); dessinerBloques(); if (!$("vue-minis").hidden) dessinerMinisSuivi(); }
+  } catch {} finally { majLegereEnCours = false; }
+}
+setInterval(() => { if (!document.hidden && surBloques()) chargerEvaluations(); }, 10000);
+setInterval(() => { if (!document.hidden && !surBloques() && (surEval() || epreuveEnCours())) chargerEvaluations(); }, 30000);
+setInterval(() => { if (!document.hidden && BRUT && !DEMO && !epreuveEnCours()) charger(); }, 5 * 60000);
 
 /* ---------------- Calculs ---------------- */
 function calculer() {
