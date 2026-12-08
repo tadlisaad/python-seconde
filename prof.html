@@ -141,6 +141,9 @@ select#choix-eval { border: 1.5px solid var(--trait); border-radius: 8px; paddin
 .rep-question.plein header { background: var(--ok-doux); }
 .rep-question.zero header { background: var(--ko-doux); }
 .detail-grille { display: grid; gap: .6rem; }
+.pts-saisie { width: 4.2rem; padding: .15rem .3rem; border: 1.5px solid var(--trait); border-radius: 6px; font: inherit; font-weight: 700; text-align: right; background: #fff; }
+.pts-saisie.modifie { border-color: var(--bleu, #1f6bb5); background: #eef5fc; }
+.marque-rect { font-size: .8rem; color: var(--doux); font-weight: 600; }
 .rep-enonce { padding: .6rem .8rem .2rem; border-bottom: 1px dashed var(--trait); }
 .rep-enonce p { margin: 0 0 .4rem; }
 .rep-enonce code, .rep-choix code { font-family: var(--f-code); background: var(--fond); padding: 0 .25rem; border-radius: 4px; }
@@ -434,6 +437,7 @@ table.sans-clic tbody tr:hover td { background: none; }
         <h2 id="evd-nom"></h2>
         <p class="sous" id="evd-info"></p>
         <div id="evd-incidents"></div>
+        <p style="margin:.2rem 0 .8rem"><button type="button" class="bouton" id="evd-reinit">Réinitialiser la copie de cet élève</button></p>
         <div class="detail-grille" id="evd-reponses"></div>
       </div>
     </section>
@@ -478,6 +482,7 @@ table.sans-clic tbody tr:hover td { background: none; }
         <div class="filtres" id="mn-vues" role="group" aria-label="Affichage">
           <button type="button" class="puce" data-mnvue="suivi" aria-pressed="true">Déblocage</button>
           <button type="button" class="puce" data-mnvue="notes" aria-pressed="false">Notes</button>
+          <button type="button" class="puce" data-mnvue="copies" aria-pressed="false">Copies rendues</button>
           <button type="button" class="puce" data-mnvue="apercu" aria-pressed="false">Voir et essayer les sujets</button>
         </div>
 
@@ -498,6 +503,26 @@ table.sans-clic tbody tr:hover td { background: none; }
           <p class="sous">Chaque mini-test est noté sur 10. Un mini-test non rendu reste vide, mais compte 0 dans le <strong>total sur 25</strong> (somme des cinq notes ÷ 2).</p>
           <div class="defile"><table class="donnees sans-clic" id="t-minis-notes"></table></div>
           <p style="margin:.6rem 0 0"><button type="button" class="bouton" id="mn-csv">Exporter en CSV</button></p>
+        </div>
+
+        <div id="mn-copies" style="margin-top:1rem" hidden>
+          <p class="sous">Toutes les copies de mini-tests rendues, même les anciennes. Cliquez sur une copie pour relire les réponses de l'élève et <strong>rectifier les points</strong> question par question (par demi-points) : la note sur 10, la feuille Notes, le total sur 25 et la page de l'élève sont mis à jour. Chaque rectification est conservée dans la copie.</p>
+          <div class="filtres" id="cp-chap" role="group" aria-label="Chapitre"></div>
+          <p class="ac-message" id="cp-msg-haut" role="status" aria-live="polite"></p>
+          <div class="defile" style="margin-top:.6rem"><table class="donnees" id="t-copies"></table></div>
+          <div id="cp-detail" style="margin-top:1rem" hidden>
+            <h2 id="cp-nom" style="font-size:1.1rem"></h2>
+            <p class="sous" id="cp-info"></p>
+            <div class="detail-grille" id="cp-reponses"></div>
+            <p style="margin:.8rem 0 0;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
+              <button type="button" class="bouton plein" id="cp-enregistrer">Enregistrer les points</button>
+              <span id="cp-total" style="font-weight:700"></span>
+            </p>
+            <p class="ac-message" id="cp-msg" role="status" aria-live="polite"></p>
+            <div id="cp-historique"></div>
+            <p style="margin:1rem 0 0"><button type="button" class="bouton" id="cp-reinit">Réinitialiser cette copie (l'élève la repasse)</button></p>
+            <p class="sous" style="margin:.3rem 0 0">La note disparaît, le mini-test est débloqué pour cet élève et il repart d'une copie vierge. L'ancienne copie n'est plus affichée (la feuille « Evaluation » en garde la trace).</p>
+          </div>
         </div>
 
         <div id="mn-apercu" style="margin-top:1rem" hidden>
@@ -1567,6 +1592,7 @@ function dessinerDetailEval(etats, meta) {
   $("ev-detail").hidden = !x;
   if (!x) return;
   $("evd-nom").textContent = nomComplet(x.s);
+  $("evd-reinit").hidden = !(x.debut || x.rendu);
   $("evd-info").textContent = `${x.s.classe} · ` + (x.debut ? `commencé à ${dateHeure(x.debut)}${x.ipad ? " sur iPad (sans plein écran)" : ""}` : "pas commencé") +
     (x.rendu ? ` · rendu à ${dateHeure(x.rendu.t)}${x.rendu.auto ? " (fin du temps)" : ""} · note ${String(noteSur20(x.rendu)).replace(".", ",")} / 20` : "");
   const zi = $("evd-incidents");
@@ -2334,7 +2360,13 @@ async function envoyerDeblocage(evaluation, ids) {
   if (d.ok) BRUT.evaluations.lignes.push(...(d.ajoutes || []));
   return d;
 }
-function redessinerDeblocages() { dessinerEvaluation(calculer()); dessinerBloques(); dessinerDemandes(); if (!$("vue-minis").hidden) dessinerMinisSuivi(); }
+function redessinerDeblocages() {
+  dessinerEvaluation(calculer()); dessinerBloques(); dessinerDemandes();
+  if (!$("vue-minis").hidden) {
+    if (!$("mn-copies").hidden) { if (!document.querySelector("#cp-reponses .pts-saisie.modifie")) dessinerCopiesMinis(); }   // on ne touche pas à une rectification en cours de saisie
+    else dessinerMinisSuivi();
+  }
+}
 async function debloquerGroupes(groupes, msgId) {
   const evals = Object.keys(groupes).filter(ev => groupes[ev].length);
   if (!evals.length) return;
@@ -2408,12 +2440,174 @@ $("mn-csv").addEventListener("click", () => {
   document.body.appendChild(a); a.click(); a.remove();
 });
 
+/* ---------------- Copies rendues des mini-tests : relecture et rectification des points ---------------- */
+let COPIE_SEL = null, COPIE_CHAP = 0;
+function copiesMinis() {
+  if (!BRUT || !BRUT.evaluations) return [];
+  const eleves = Object.fromEntries(BRUT.eleves.map(e => [e.id, e]));
+  const derniere = {};
+  [...(BRUT.evaluations.lignes || [])].sort((a, b) => a[0] - b[0]).forEach(([t, id, ev, type, contenu]) => {
+    if (type === "rendu" && /^mini\d$/.test(ev) && eleves[id]) derniere[id + "|" + ev] = { t, id, ev, contenu };
+  });
+  return Object.values(derniere).map(x => {
+    let r = {}; try { r = JSON.parse(x.contenu) || {}; } catch {}
+    return { ...x, s: eleves[x.id], meta: metaEval(x.ev), r, note: typeof r.note === "number" ? r.note : null, rect: !!(r.corrections && r.corrections.length) };
+  }).filter(x => (CLASSE === "toutes" || x.s.classe === CLASSE) && (!COPIE_CHAP || x.ev === idMini(COPIE_CHAP)));
+}
+function dessinerCopiesMinis() {
+  const t = $("t-copies");
+  if (!BRUT || !t) return;
+  const zc = $("cp-chap");
+  zc.replaceChildren();
+  [[0, "Tous les chapitres"], ...CHAPITRES_MINIS.map(n => [n, `Chapitre ${n}`])].forEach(([n, lib]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "puce"; b.textContent = lib; b.setAttribute("aria-pressed", String(COPIE_CHAP === n));
+    b.addEventListener("click", () => { COPIE_CHAP = n; COPIE_SEL = null; dessinerCopiesMinis(); });
+    zc.appendChild(b);
+  });
+  const liste = copiesMinis();
+  const cols = [
+    { cle: "nom", titre: "Élève", valeur: x => nomComplet(x.s), sensDefaut: "asc", rendu: (td, x) => { td.textContent = nomComplet(x.s); td.style.fontWeight = "700"; td.dataset.eleve = x.id; } },
+    { cle: "classe", titre: "Classe", valeur: x => x.s.classe, sensDefaut: "asc", rendu: (td, x) => { td.textContent = x.s.classe; } },
+    { cle: "mini", titre: "Mini-test", valeur: x => x.ev, sensDefaut: "asc", rendu: (td, x) => { td.textContent = x.meta ? x.meta.titre : x.ev; } },
+    { cle: "t", titre: "Rendu à", valeur: x => x.t, rendu: (td, x) => { td.textContent = dateHeure(x.t); } },
+    { cle: "note", titre: "Note / 10", valeur: x => x.note, rendu: (td, x) => { td.textContent = note10(x.note); td.style.fontWeight = "700"; if (x.rect) { const m = document.createElement("span"); m.className = "marque-rect"; m.textContent = " ✎ rectifiée"; td.appendChild(m); } } }
+  ];
+  if (!liste.length) { t.replaceChildren(); const p = t.createTBody().insertRow().insertCell(); p.className = "vide"; p.textContent = "Aucune copie rendue pour ce choix."; $("cp-detail").hidden = true; return; }
+  tableTriable(t, cols, liste, { cle: "t", sens: "desc" }, x => { COPIE_SEL = { id: x.id, ev: x.ev }; $("cp-msg").textContent = ""; dessinerDetailCopie(); $("cp-detail").scrollIntoView({ block: "start" }); });
+  dessinerDetailCopie();
+}
+function dessinerDetailCopie() {
+  const zone = $("cp-detail");
+  const x = COPIE_SEL && copiesMinis().find(c => c.id === COPIE_SEL.id && c.ev === COPIE_SEL.ev);
+  zone.hidden = !x;
+  if (!x) return;
+  $("cp-nom").textContent = `${nomComplet(x.s)} · ${x.meta ? x.meta.titre : x.ev}`;
+  $("cp-info").textContent = `${x.s.classe} · rendu à ${dateHeure(x.t)}${x.r.auto ? " (fin du temps)" : ""} · note ${note10(x.note)} / 10` + (x.r.controle ? ` · ${x.r.controle}` : "");
+  const zr = $("cp-reponses");
+  zr.replaceChildren();
+  const details = x.r.details || [];
+  if (!details.length) { const p = document.createElement("p"); p.className = "vide"; p.textContent = "Cette copie ne contient pas le détail des questions : elle ne peut pas être rectifiée."; zr.appendChild(p); $("cp-enregistrer").hidden = true; $("cp-total").textContent = ""; majHistoriqueCopie(x); return; }
+  $("cp-enregistrer").hidden = false;
+  const etat = document.createElement("p"); etat.className = "rep-etat"; etat.textContent = "Chargement des énoncés…";
+  zr.appendChild(etat);
+  const brutes = {};
+  const maxTotal = details.reduce((a, d) => a + Number(d.max), 0);
+  const majTotal = () => {
+    const champs = [...zr.querySelectorAll(".pts-saisie")];
+    const somme = champs.reduce((a, c) => a + (Number(c.value) || 0), 0);
+    const note = maxTotal > 0 ? Math.round(somme / maxTotal * 10 * 2) / 2 : 0;
+    const change = champs.some(c => Number(c.value) !== Number(c.dataset.initial));
+    champs.forEach(c => c.classList.toggle("modifie", Number(c.value) !== Number(c.dataset.initial)));
+    $("cp-total").textContent = `${String(somme).replace(".", ",")} / ${maxTotal} points → note ${note10(note)} / 10` + (change ? " (non enregistrée)" : "");
+    $("cp-enregistrer").disabled = !change;
+  };
+  const dessiner = () => {
+    if (!COPIE_SEL || COPIE_SEL.id !== x.id || COPIE_SEL.ev !== x.ev) return;
+    const valeurs = [...zr.querySelectorAll(".pts-saisie")].map(c => c.value);
+    zr.querySelectorAll("article").forEach(a => a.remove());
+    details.map((d, i) => ({ d, i, q: d.q || i + 1 })).sort((a, b) => a.q - b.q).forEach(({ d, i, q }) => {
+      const art = carteCopie(d, q, x.r.reponses ? x.r.reponses[i] : undefined, brutes.liste ? brutes.liste[q - 1] : null);
+      const pts = art.querySelector(".pts");
+      const inp = document.createElement("input"); inp.type = "number"; inp.className = "pts-saisie"; inp.min = "0"; inp.max = String(d.max); inp.step = "0.5";
+      inp.dataset.i = String(i); inp.dataset.q = String(q); inp.dataset.initial = String(d.points); inp.value = valeurs.length ? (valeurs[[...zr.querySelectorAll(".pts-saisie")].length] ?? d.points) : String(d.points);
+      inp.setAttribute("aria-label", `Points de la question ${q}`);
+      inp.addEventListener("input", majTotal);
+      pts.replaceChildren(inp, document.createTextNode(` / ${d.max}`));
+      if (d.corrige) { const m = document.createElement("span"); m.className = "marque-rect"; m.textContent = "✎ rectifiée"; art.querySelector("header").insertBefore(m, pts); }
+      zr.appendChild(art);
+    });
+    majTotal();
+  };
+  dessiner();
+  const cleMeta = x.meta;
+  if (cleMeta) questionsEval(cleMeta).then(liste => { brutes.liste = liste; etat.remove(); dessiner(); })
+    .catch(err => { etat.className = "rep-etat ko"; etat.textContent = "Énoncés indisponibles (" + (err && err.message || err) + ") : les réponses de l'élève restent visibles et les points modifiables."; });
+  else etat.remove();
+  majHistoriqueCopie(x);
+}
+function majHistoriqueCopie(x) {
+  const z = $("cp-historique");
+  z.replaceChildren();
+  const corr = x.r.corrections || [];
+  if (!corr.length) return;
+  const h = document.createElement("h3"); h.textContent = "Rectifications"; h.style.cssText = "font-size:1rem;margin:.8rem 0 .3rem";
+  const ul = document.createElement("ul"); ul.className = "incidents-liste";
+  corr.forEach(c => { const li = document.createElement("li"); li.textContent = `${dateHeure(c.le)} : question ${c.q}, ${note10(c.de)} → ${note10(c.a)} point${c.a > 1 ? "s" : ""}`; ul.appendChild(li); });
+  z.append(h, ul);
+}
+/* Réinitialiser la copie d'un élève : il la repasse depuis le début (confirmation en deux clics, pas de boîte de dialogue). */
+function brancherReinit(idBouton, idMsg, cible, apres) {
+  const b = $(idBouton);
+  let armeJusqua = 0, texte0 = b.textContent;
+  b.addEventListener("click", async () => {
+    const x = cible();
+    if (!x) return;
+    if (Date.now() > armeJusqua) {
+      armeJusqua = Date.now() + 6000;
+      b.textContent = "Confirmer : l'élève repart de zéro";
+      b.classList.add("plein");
+      setTimeout(() => { if (Date.now() >= armeJusqua) { b.textContent = texte0; b.classList.remove("plein"); } }, 6100);
+      return;
+    }
+    armeJusqua = 0; b.textContent = texte0; b.classList.remove("plein");
+    b.disabled = true;
+    dire(idMsg, "Réinitialisation…");
+    try {
+      let d;
+      if (DEMO) d = { ok: true, ajoutes: [[Date.now(), x.id, x.ev, "reinit", "{}"]], ancienneNote: null };
+      else d = await appelProf({ action: "profReinitialiser", evaluation: x.ev, id: x.id });
+      if (!d.ok) { dire(idMsg, d.erreur === "rien_a_reinitialiser" ? "Cet élève n'a pas encore commencé cette évaluation : rien à réinitialiser." : d.erreur === "action_inconnue" || d.erreur === "action inconnue" ? "Le script Google n'est pas à jour : collez la dernière version de Code.gs et redéployez." : (ERREURS_PROF[d.erreur] || texteErreurProf(d.erreur)), "ko"); return; }
+      // on retire de l'écran tout ce qui précède la réinitialisation, comme le fait le serveur
+      const t0 = d.ajoutes[0][0];
+      BRUT.evaluations.lignes = BRUT.evaluations.lignes.filter(l => !(l[1] === x.id && l[2] === x.ev && l[0] < t0 && l[3] !== "reinit")).concat(d.ajoutes);
+      apres();
+      dire(idMsg, `Copie réinitialisée à ${heureCourte()} : ${nomComplet(x.s)} peut la repasser${d.ancienneNote !== null && d.ancienneNote !== undefined ? ` (ancienne note : ${note10(d.ancienneNote)})` : ""}.`, "ok");
+    } catch { dire(idMsg, "Le script ne répond pas. Vérifiez la connexion, puis réessayez.", "ko"); }
+    finally { b.disabled = false; }
+  });
+}
+brancherReinit("evd-reinit", "ev-msg", () => { const s = EVAL_ELEVE && BRUT.eleves.find(e => e.id === EVAL_ELEVE); return s && { id: s.id, ev: EVAL_CHOISIE, s }; },
+  () => { EVAL_ELEVE = null; dessinerEvaluation(calculer()); });
+brancherReinit("cp-reinit", "cp-msg-haut", () => { const x = COPIE_SEL && copiesMinis().find(c => c.id === COPIE_SEL.id && c.ev === COPIE_SEL.ev); return x && { id: x.id, ev: x.ev, s: x.s }; },
+  () => { COPIE_SEL = null; dessinerCopiesMinis(); });
+
+$("cp-enregistrer").addEventListener("click", async () => {
+  const x = COPIE_SEL && copiesMinis().find(c => c.id === COPIE_SEL.id && c.ev === COPIE_SEL.ev);
+  if (!x) return;
+  const details = x.r.details || [];
+  const pts = details.map(() => null);
+  let invalide = false;
+  $("cp-reponses").querySelectorAll(".pts-saisie").forEach(c => {
+    const v = c.value === "" ? NaN : Number(c.value), max = Number(c.max);
+    if (!isFinite(v) || v < 0 || v > max) invalide = true; else pts[Number(c.dataset.i)] = Math.round(v * 2) / 2;
+  });
+  if (invalide || pts.some(v => v === null)) { dire("cp-msg", "Chaque question doit avoir un nombre de points entre 0 et son maximum.", "ko"); return; }
+  dire("cp-msg", "Enregistrement…");
+  $("cp-enregistrer").disabled = true;
+  try {
+    let d;
+    if (DEMO) {
+      const r = { ...x.r, details: details.map((q, i) => ({ ...q, points: pts[i], corrige: pts[i] !== q.points ? true : q.corrige })) };
+      const tot = r.details.reduce((a, q) => a + q.points, 0), max = r.details.reduce((a, q) => a + q.max, 0);
+      r.note = Math.round(tot / max * 10 * 2) / 2;
+      r.corrections = [...(r.corrections || []), ...details.flatMap((q, i) => pts[i] !== q.points ? [{ q: q.q || i + 1, de: q.points, a: pts[i], le: Date.now() }] : [])];
+      d = { ok: true, note: r.note, avant: x.r.note, contenu: JSON.stringify(r), changes: 1 };
+    } else d = await appelProf({ action: "profCorriger", evaluation: x.ev, id: x.id, points: pts });
+    if (!d.ok) { dire("cp-msg", ERREURS_PROF[d.erreur] || (d.erreur === "points_invalides" ? "Points invalides : chaque question doit avoir entre 0 et son maximum." : d.erreur === "action inconnue" || d.erreur === "action_inconnue" ? "Le script Google n'est pas à jour : collez la dernière version de Code.gs et redéployez." : texteErreurProf(d.erreur)), "ko"); $("cp-enregistrer").disabled = false; return; }
+    const ligne = (BRUT.evaluations.lignes || []).find(l => l[0] === x.t && l[1] === x.id && l[2] === x.ev && l[3] === "rendu");
+    if (ligne) ligne[4] = d.contenu;
+    dessinerCopiesMinis();
+    dire("cp-msg", d.inchange ? "Aucun changement : les points sont les mêmes." : `Points enregistrés à ${heureCourte()} : note ${note10(d.avant)} → ${note10(d.note)} / 10. La feuille Notes et la page de l'élève sont à jour.`, "ok");
+  } catch { dire("cp-msg", "Le script ne répond pas. Vérifiez la connexion, puis réessayez.", "ko"); $("cp-enregistrer").disabled = false; }
+});
+
 function montrerVueMini(v) {
   MINI_VUE = v;
   document.querySelectorAll("#mn-vues .puce").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mnvue === v)));
-  $("mn-suivi").hidden = v !== "suivi"; $("mn-notes").hidden = v !== "notes"; $("mn-apercu").hidden = v !== "apercu";
+  $("mn-suivi").hidden = v !== "suivi"; $("mn-notes").hidden = v !== "notes"; $("mn-copies").hidden = v !== "copies"; $("mn-apercu").hidden = v !== "apercu";
   if (v === "suivi") dessinerMinisSuivi();
   if (v === "notes") dessinerMinisNotes();
+  if (v === "copies") dessinerCopiesMinis();
   if (v === "apercu" && !APERCU_MINIS) {
     if (DEMO) { $("ap-zone").textContent = "L'aperçu des sujets n'est pas disponible en démonstration : il faut être connecté au script Google."; return; }
     if (!LISTE_MINIS.length || !window.ApercuMini) { $("ap-zone").textContent = "Aucun mini-test n'est installé sur le site."; return; }

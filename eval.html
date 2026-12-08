@@ -157,6 +157,7 @@ pre.programme { font-size: 1rem; line-height: 1.6; }
   #liste { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--trait); padding: .6rem 16px; }
   #liste .bouton { margin-top: 0; }
 }
+.envoi .quitter { display: none !important; }
 /* Charte EFI Casablanca : bleu #1C6BB3, bleu foncé #103D66, rouge #C5040F, police Open Sans. */
 .logo-efi { display: block; height: 38px; width: auto; }
 .logo-grand { height: 64px; margin-bottom: .6rem; }
@@ -339,7 +340,7 @@ const maintenant = () => Date.now() + S.decalage;
 // Les réponses sauvegardées sont marquées avec la version du sujet : si le sujet change,
 // les anciennes réponses sont ignorées au lieu d'apparaître dans les nouvelles questions.
 const contenuSauvegarde = () => ({ version: S.meta.iv, reponses: S.reponses, valides: S.valides });
-function sauverLocal() { local.ecrire(cleLocale(), { ...contenuSauvegarde(), file: S.file }); }
+function sauverLocal() { local.ecrire(cleLocale(), { ...contenuSauvegarde(), file: S.file, debut: S.debut || null }); }
 
 /* ---------- Réseau ---------- */
 async function appelPost(corps) {
@@ -486,7 +487,9 @@ async function charger() {
     S.questions = d.eval.cle ? tirerQuestions(await dechiffrer(S.meta, d.eval.cle)) : [];
     S.decalage = d.eval.maintenant - Date.now();
     S.debut = d.eval.debut;
-    const l = local.lire(cleLocale(), {});
+    let l = local.lire(cleLocale(), {});
+    // Copie réinitialisée par le professeur (ou autre début côté serveur) : les anciennes réponses gardées sur ce poste ne servent plus.
+    if (l.debut !== undefined && l.debut !== (d.eval.debut || null)) l = {};
     const duServeur = d.eval.reponses && d.eval.reponses.version === S.meta.iv ? d.eval.reponses.reponses : {};
     const enLocal = l.version === S.meta.iv ? (l.reponses || {}) : {};
     S.reponses = Object.assign({}, duServeur, enLocal);
@@ -509,7 +512,7 @@ async function charger() {
 function nouvelEssai() {
   S.essai = (S.essai || 1) + 1;
   S.questions = []; S.debut = null; S.reponses = {}; S.valides = {}; S.file = []; S.reprise = false;
-  S.termine = false; S.rendant = false; S.actif = false; S.verrouille = false; S.modifie = false; S.resultat = null; S.actuelle = 0;
+  document.body.classList.remove("envoi"); S.termine = false; S.rendant = false; S.actif = false; S.verrouille = false; S.modifie = false; S.resultat = null; S.actuelle = 0;
   local.suppr(cleLocale());
   $("fin-correction").hidden = true; $("b-refaire-fin").hidden = true;
   consignes();
@@ -829,7 +832,7 @@ $("b-reprendre").addEventListener("click", async () => {
 document.addEventListener("visibilitychange", () => { if (document.hidden) incident("onglet"); });
 window.addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) incident(document.hidden ? "onglet" : "fenetre"); }, 300));
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && !IPAD) incident("plein_ecran"); });
-window.addEventListener("beforeunload", e => { if (S.actif && !S.termine) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", e => { if ((S.actif || S.rendant) && !S.termine) { e.preventDefault(); e.returnValue = ""; } });
 ["copy", "cut", "paste", "contextmenu", "dragstart", "drop"].forEach(t => document.addEventListener(t, e => { if (S.actif && !S.termine) e.preventDefault(); }, true));
 document.addEventListener("keydown", e => {
   if (!S.actif || S.termine) return;
@@ -904,6 +907,7 @@ async function rendre(auto) {
   if (S.termine || S.rendant) return;
   S.rendant = true;
   S.actif = false;
+  document.body.classList.add("envoi");   // pendant la correction et l'envoi : plus de lien pour quitter la page
   $("verrou").hidden = true;
   $("confirmer").hidden = true;
   info("Correction en cours…", "Ne ferme pas la page.");
@@ -932,6 +936,7 @@ async function rendre(auto) {
 }
 function termine() {
   S.termine = true;
+  document.body.classList.remove("envoi");
   local.suppr(cleLocale());
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   afficherCorrection();
