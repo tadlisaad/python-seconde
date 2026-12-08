@@ -51,7 +51,7 @@ window.EVALUATIONS = [
  {
   "id": "mini4",
   "titre": "Mini-test 4 : Demander",
-  "duree": 10,
+  "duree": 12,
   "nb": 5,
   "total": 10,
   "mini": true,
@@ -62,7 +62,7 @@ window.EVALUATIONS = [
  {
   "id": "mini5",
   "titre": "Mini-test 5 : Décider",
-  "duree": 10,
+  "duree": 12,
   "nb": 5,
   "total": 10,
   "mini": true,
@@ -73,7 +73,7 @@ window.EVALUATIONS = [
  {
   "id": "mini6",
   "titre": "Mini-test 6 : Plusieurs cas",
-  "duree": 10,
+  "duree": 12,
   "nb": 5,
   "total": 10,
   "mini": true,
@@ -84,7 +84,7 @@ window.EVALUATIONS = [
  {
   "id": "mini7",
   "titre": "Mini-test 7 : Tant que",
-  "duree": 10,
+  "duree": 12,
   "nb": 5,
   "total": 10,
   "mini": true,
@@ -95,7 +95,7 @@ window.EVALUATIONS = [
  {
   "id": "mini8",
   "titre": "Mini-test 8 : Fonctions",
-  "duree": 10,
+  "duree": 12,
   "nb": 5,
   "total": 10,
   "mini": true,
